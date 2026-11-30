@@ -1,7 +1,9 @@
+import copy
 """ORION AI Streamlit decision intelligence workbench."""
 
 import pandas as pd
 import plotly.express as px
+import plotly.io as pio
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -14,6 +16,46 @@ from orion.predictive import evaluate_churn_model
 from orion.scenarios import simulate_scenario
 from orion.storage import DecisionStore
 
+
+# Branded Plotly template used by all analytical charts.
+_modern_template = copy.deepcopy(pio.templates["plotly_white"])
+_modern_template.layout.update(
+    paper_bgcolor="rgba(255,255,255,0)",
+    plot_bgcolor="rgba(255,255,255,0)",
+    font={"family": "DM Sans, Inter, sans-serif", "size": 12, "color": "#526176"},
+    colorway=["#20B98B", "#1E3A5F", "#27A9C0", "#D8AC58", "#9278D6", "#5E9F84"],
+    title={
+        "font": {"family": "Space Grotesk, DM Sans, sans-serif", "size": 16, "color": "#17243A"},
+        "x": 0.025,
+        "xanchor": "left",
+    },
+    xaxis={
+        "showgrid": True,
+        "gridcolor": "#E8EEF5",
+        "zeroline": False,
+        "linecolor": "#DCE5EE",
+        "ticks": "outside",
+        "tickfont": {"color": "#718096", "size": 11},
+    },
+    yaxis={
+        "showgrid": True,
+        "gridcolor": "#E8EEF5",
+        "zeroline": False,
+        "linecolor": "#DCE5EE",
+        "ticks": "outside",
+        "tickfont": {"color": "#718096", "size": 11},
+    },
+    legend={"bgcolor": "rgba(255,255,255,0)", "font": {"size": 11, "color": "#526176"}},
+    hoverlabel={
+        "bgcolor": "#14243A",
+        "bordercolor": "#20B98B",
+        "font": {"color": "#F8FAFC", "family": "DM Sans, sans-serif", "size": 12},
+    },
+    margin={"l": 48, "r": 24, "t": 62, "b": 46},
+)
+pio.templates["portfolio_modern"] = _modern_template
+pio.templates.default = "portfolio_modern"
+
 st.set_page_config(
     page_title="ORION AI | Decision Intelligence",
     page_icon="◈",
@@ -24,6 +66,8 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap");
+
     :root{--ink:#17243a;--muted:#65758b;--line:#dce5ee;--navy:#101d31;--teal:#0d9488;--cyan:#42b7c8;--canvas:#f3f6fa}
     .stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:var(--canvas);color:var(--ink)}
     .block-container{max-width:1550px;padding:1.2rem 2rem 3rem}
@@ -102,6 +146,58 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 @media(max-width:900px){.block-container{padding-left:1rem!important;padding-right:1rem!important}.hero{padding:1.65rem!important}}
 @media(max-width:600px){.block-container{padding-top:.75rem!important}.hero{border-radius:17px!important;padding:1.35rem!important}.hero h1{font-size:2rem!important}.section-title{font-size:1.2rem!important}[data-testid="stMetric"]{padding:11px!important}}
 
+
+/* Modern product refinement: typography, surfaces, motion and responsive spacing */
+html,body,[class*="css"]{font-family:"DM Sans","Inter",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+h1,h2,h3,h4,[data-testid="stMetricValue"]{font-family:"Space Grotesk","DM Sans",sans-serif!important}
+[data-testid="stMain"]{background-image:radial-gradient(ellipse at 5% 18%,rgba(32,185,139,.045),transparent 28%)}
+.product-topbar{
+  position:relative;display:flex;align-items:center;justify-content:space-between;gap:14px;
+  overflow:hidden;padding:11px 15px;margin:0 0 15px;border:1px solid rgba(218,228,240,.92);
+  border-radius:16px;background:rgba(255,255,255,.78);
+  box-shadow:0 8px 24px rgba(18,38,63,.045);backdrop-filter:blur(18px)
+}
+.product-topbar:after{content:"";position:absolute;right:-45px;top:-85px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(32,185,139,.12),transparent 68%);pointer-events:none}
+.product-topbar__left{display:flex;align-items:center;gap:11px;min-width:0}
+.product-topbar__mark{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:11px;color:#fff;font-size:18px;font-weight:800;background:linear-gradient(145deg,#20B98B,#20B98B99);box-shadow:0 5px 14px rgba(32,185,139,.22)}
+.product-topbar__identity{display:flex;flex-direction:column;gap:2px;min-width:0}
+.product-topbar__identity strong{font-size:.72rem;letter-spacing:.1em;color:#182b43;line-height:1.2}
+.product-topbar__identity small{font-size:.62rem;letter-spacing:.105em;text-transform:uppercase;color:#8290a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.product-topbar__right{display:flex;align-items:center;gap:10px;z-index:1}
+.product-topbar__tag{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(32,185,139,.2);border-radius:999px;padding:6px 10px;background:rgba(32,185,139,.07);font-size:.61rem;font-weight:800;letter-spacing:.1em;color:#3d526b;white-space:nowrap}
+.product-topbar__dot{width:6px;height:6px;border-radius:50%;background:#20B98B;box-shadow:0 0 0 4px rgba(32,185,139,.12)}
+.product-topbar__index{font-size:.62rem;font-weight:800;letter-spacing:.1em;color:#8a97a8;white-space:nowrap}
+.hero{transition:box-shadow .22s ease,transform .22s ease}
+.hero:hover{box-shadow:0 25px 62px rgba(17,31,53,.21)!important}
+.hero h1{font-family:"Space Grotesk","DM Sans",sans-serif!important}
+.hero .chips span,.hero .hero-chip{backdrop-filter:blur(10px);transition:background .16s ease,border-color .16s ease,transform .16s ease}
+.hero .chips span:hover,.hero .hero-chip:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.36);transform:translateY(-1px)}
+.section-title{font-family:"Space Grotesk","DM Sans",sans-serif!important}
+[data-testid="stVerticalBlockBorderWrapper"]{border-radius:17px!important;border-color:#e1e8f1!important;background:rgba(255,255,255,.7)!important}
+[data-testid="stForm"]{padding:16px 17px!important;border:1px solid #e2e9f1!important;border-radius:17px!important;background:rgba(255,255,255,.76)!important;box-shadow:0 7px 22px rgba(22,42,70,.035)!important}
+[data-testid="stPlotlyChart"]{transition:transform .18s ease,box-shadow .18s ease}
+[data-testid="stPlotlyChart"]:hover{transform:translateY(-1px);box-shadow:0 13px 28px rgba(22,42,70,.075)!important}
+[data-testid="stDataFrame"]{overflow:hidden}
+[data-testid="stDataFrame"] iframe{border-radius:11px}
+[data-testid="stTabs"] button[role="tab"]{transition:color .16s ease,background .16s ease}
+[data-testid="stTabs"] button[role="tab"]:hover{background:rgba(32,185,139,.055)}
+[data-testid="stExpander"] summary{font-weight:650}
+.stButton>button,.stDownloadButton>button{letter-spacing:.005em}
+.stButton>button:active,.stDownloadButton>button:active{transform:translateY(1px) scale(.995)}
+[data-testid="stFileUploader"] section{border-radius:14px;border-color:#d7e2ed;background:rgba(255,255,255,.72)}
+[data-testid="stAlert"]{box-shadow:0 4px 14px rgba(22,42,70,.035)}
+[data-testid="stCaptionContainer"] p{letter-spacing:.005em}
+@media(max-width:760px){
+ .product-topbar{align-items:flex-start;padding:10px 11px}
+ .product-topbar__right{flex-direction:column;align-items:flex-end;gap:5px}
+ .product-topbar__index{font-size:.55rem}
+ .product-topbar__tag{font-size:.55rem;padding:5px 8px}
+ .product-topbar__identity small{max-width:180px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
+
 </style>
     """,
     unsafe_allow_html=True,
@@ -143,7 +239,7 @@ def render_overview() -> None:
     with left:
         chart = px.line(REVENUE, x="date", y="revenue", title="Monthly revenue trajectory")
         chart.update_traces(line={"color": PALETTE["teal"], "width": 3})
-        chart.update_layout(template="plotly_white", height=360, yaxis_title="Revenue ($)", xaxis_title=None)
+        chart.update_layout(template="portfolio_modern", height=360, yaxis_title="Revenue ($)", xaxis_title=None)
         st.plotly_chart(chart, use_container_width=True)
     with right:
         churn = DATA["churn"].value_counts().rename(index={0: "Retained", 1: "Churned"}).reset_index()
@@ -157,7 +253,7 @@ def render_overview() -> None:
             color="Customer outcome",
             color_discrete_map={"Retained": PALETTE["teal"], "Churned": PALETTE["gold"]},
         )
-        chart.update_layout(template="plotly_white", height=360, legend_title=None)
+        chart.update_layout(template="portfolio_modern", height=360, legend_title=None)
         st.plotly_chart(chart, use_container_width=True)
 
     st.markdown("### Decision signals")
@@ -217,7 +313,7 @@ def render_predictive() -> None:
             error_x="importance_std",
         )
         chart.update_traces(marker_color=PALETTE["teal"])
-        chart.update_layout(template="plotly_white", height=330, xaxis_title="ROC-AUC decrease", yaxis_title=None)
+        chart.update_layout(template="portfolio_modern", height=330, xaxis_title="ROC-AUC decrease", yaxis_title=None)
         st.plotly_chart(chart, use_container_width=True)
 
     st.download_button(
@@ -262,7 +358,7 @@ def render_causal() -> None:
         title="Covariate balance before and after inverse-probability weighting",
     )
     chart.add_hline(y=0.1, line_dash="dash", line_color=PALETTE["red"], annotation_text="0.10 reference")
-    chart.update_layout(template="plotly_white", height=390)
+    chart.update_layout(template="portfolio_modern", height=390)
     st.plotly_chart(chart, use_container_width=True)
     st.caption(
         f"Sample: {result['sample_size']:,} · Treated: {result['treated_count']:,} · "
@@ -295,7 +391,7 @@ def render_forecasting() -> None:
     chart.add_trace(go.Scatter(x=forecast["date"], y=forecast["upper"], mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
     chart.add_trace(go.Scatter(x=forecast["date"], y=forecast["lower"], mode="lines", line={"width": 0}, fill="tonexty", fillcolor="rgba(13,148,136,0.16)", name="Approx. prediction band"))
     chart.add_trace(go.Scatter(x=forecast["date"], y=forecast["forecast"], name="Forecast", line={"color": PALETTE["teal"], "width": 3, "dash": "dash"}))
-    chart.update_layout(template="plotly_white", title="Observed revenue and forward projection", height=430, yaxis_title="Revenue ($)")
+    chart.update_layout(template="portfolio_modern", title="Observed revenue and forward projection", height=430, yaxis_title="Revenue ($)")
     st.plotly_chart(chart, use_container_width=True)
     st.dataframe(forecast, use_container_width=True, hide_index=True)
     st.caption("Prediction bands are approximate residual-based intervals and are not calibrated guarantees.")
@@ -370,7 +466,7 @@ def render_scenarios() -> None:
     chart.add_trace(go.Scatter(x=summary["month"], y=summary["revenue_p90"], mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
     chart.add_trace(go.Scatter(x=summary["month"], y=summary["revenue_p10"], mode="lines", line={"width": 0}, fill="tonexty", fillcolor="rgba(13,148,136,0.16)", name="80% simulation range"))
     chart.add_trace(go.Scatter(x=summary["month"], y=summary["revenue_median"], name="Median revenue", line={"color": PALETTE["teal"], "width": 3}))
-    chart.update_layout(template="plotly_white", title="Monthly revenue simulation distribution", height=380, xaxis_title="Month", yaxis_title="Revenue ($)")
+    chart.update_layout(template="portfolio_modern", title="Monthly revenue simulation distribution", height=380, xaxis_title="Month", yaxis_title="Revenue ($)")
     st.plotly_chart(chart, use_container_width=True)
     st.dataframe(summary, use_container_width=True, hide_index=True)
     st.download_button("Download scenario summary (CSV)", summary.to_csv(index=False).encode("utf-8"), "orion_scenario_summary.csv", "text/csv")
@@ -402,7 +498,7 @@ def render_optimisation() -> None:
     b.metric("Expected contribution", money(result["expected_contribution"], compact=True))
     c.metric("Expected net contribution", money(result["expected_net_contribution"], compact=True))
     chart = px.bar(result["allocation"], x="channel", y="allocation", color="channel", title="Recommended budget allocation")
-    chart.update_layout(template="plotly_white", height=380, showlegend=False, yaxis_title="Allocation ($)", xaxis_title=None)
+    chart.update_layout(template="portfolio_modern", height=380, showlegend=False, yaxis_title="Allocation ($)", xaxis_title=None)
     st.plotly_chart(chart, use_container_width=True)
     st.dataframe(result["allocation"], use_container_width=True, hide_index=True)
     st.caption(f"Solver: {result['solver']} · {result['solver_status']}")
@@ -447,6 +543,23 @@ with st.sidebar:
     st.markdown("**Analytics:** local execution")
     st.markdown("**Persistence:** SQLite")
     st.caption("No paid API key required.")
+
+st.markdown(
+    """<div class="product-topbar">
+      <div class="product-topbar__left">
+        <span class="product-topbar__mark">◇</span>
+        <span class="product-topbar__identity">
+          <strong>ORION AI</strong>
+          <small>ENTERPRISE DECISION INTELLIGENCE</small>
+        </span>
+      </div>
+      <div class="product-topbar__right">
+        <span class="product-topbar__tag"><span class="product-topbar__dot"></span> INTERACTIVE WORKSPACE</span>
+        <span class="product-topbar__index">PORTFOLIO / 10 OF 10</span>
+      </div>
+    </div>""",
+    unsafe_allow_html=True,
+)
 
 st.markdown(
     """
