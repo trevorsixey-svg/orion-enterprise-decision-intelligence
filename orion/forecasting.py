@@ -90,7 +90,7 @@ def forecast_revenue(data: pd.DataFrame, horizon: int = 12) -> dict:
 
     baseline_history = values[:split_index].tolist()
     baseline_predictions = []
-    for index in range(len(actual)):
+    for _index in range(len(actual)):
         prediction = baseline_history[-12]
         baseline_predictions.append(prediction)
         baseline_history.append(prediction)
