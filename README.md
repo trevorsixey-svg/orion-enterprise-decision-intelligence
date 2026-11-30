@@ -6,7 +6,7 @@ ORION AI is an integrated decision-support workbench combining predictive modell
 It is designed as a reproducible engineering demonstrator: the included enterprise data are synthetic, simulation ground truth is documented, and analytical outputs are presented with uncertainty and interpretation boundaries.
 
 <p>
-  <a href="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions"><img src="https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"></a>
+  <a href="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions"><img src="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions/workflows/ci.yml/badge.svg" alt="ORION AI CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11 or newer">
   <img src="https://img.shields.io/badge/License-MIT-16877F?style=for-the-badge" alt="MIT licence">
 </p>
