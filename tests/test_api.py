@@ -2,9 +2,9 @@ from io import BytesIO
 
 from fastapi.testclient import TestClient
 
+import orion.api as api_module
 from orion.data import generate_enterprise_data
 from orion.datasets import DatasetStore
-import orion.api as api_module
 from orion.storage import DecisionStore
 
 

@@ -2,6 +2,7 @@
 
 import os
 from functools import lru_cache
+from typing import Annotated
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
@@ -222,7 +223,7 @@ def bayesian(request: BayesianRequest) -> dict:
 
 
 @app.post("/datasets/upload")
-async def upload_dataset(file: UploadFile = File(...)) -> dict:
+async def upload_dataset(file: Annotated[UploadFile, File()]) -> dict:
     if not _upload_enabled():
         raise HTTPException(
             status_code=403,
