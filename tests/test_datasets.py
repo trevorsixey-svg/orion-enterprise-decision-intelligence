@@ -1,3 +1,5 @@
+from io import BytesIO
+
 import pandas as pd
 import pytest
 
@@ -30,6 +32,15 @@ def test_customer_dataset_validation_rejects_invalid_churn_values():
 def test_csv_upload_is_parsed_and_validated():
     frame = generate_enterprise_data(n=500, seed=22)
     uploaded = read_customer_upload("customers.csv", frame.to_csv(index=False).encode("utf-8"))
+    assert len(uploaded) == 500
+    assert uploaded["customer_id"].is_unique
+
+
+def test_xlsx_upload_is_parsed_and_validated():
+    frame = generate_enterprise_data(n=500, seed=25)
+    buffer = BytesIO()
+    frame.to_excel(buffer, index=False, engine="openpyxl")
+    uploaded = read_customer_upload("customers.xlsx", buffer.getvalue())
     assert len(uploaded) == 500
     assert uploaded["customer_id"].is_unique
 
