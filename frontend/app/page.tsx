@@ -11,14 +11,19 @@ import {
   Tooltip, XAxis, YAxis
 } from "recharts";
 import { apiRequest } from "@/lib/api";
+import DataWorkbench from "@/components/DataWorkbench";
+import ForecastingStudio from "@/components/ForecastingStudio";
+import ScenarioComparison from "@/components/ScenarioComparison";
+import OptimisationStudio from "@/components/OptimisationStudio";
 
-type View = "Overview" | "Predictive" | "Causal" | "Forecasting" | "Bayesian Lab" | "Scenario Studio" | "Optimisation" | "Decision Archive";
+type View = "Overview" | "Predictive" | "Data Workbench" | "Causal" | "Forecasting" | "Bayesian Lab" | "Scenario Studio" | "Optimisation" | "Decision Archive";
 type RecordData = Record<string, any>;
 type Mode = "checking" | "connected" | "demo";
 
 const navigation = [
   { label: "Overview" as View, icon: LayoutDashboard, group: "COMMAND" },
   { label: "Predictive" as View, icon: BrainCircuit, group: "INTELLIGENCE" },
+  { label: "Data Workbench" as View, icon: Database, group: "INTELLIGENCE" },
   { label: "Causal" as View, icon: GitBranch, group: "INTELLIGENCE" },
   { label: "Forecasting" as View, icon: TrendingUp, group: "INTELLIGENCE" },
   { label: "Bayesian Lab" as View, icon: FlaskConical, group: "DECISION SCIENCE" },
@@ -235,13 +240,9 @@ export default function OrionWorkspace() {
               </>}
             </>}
 
-            {view === "Forecasting" && <>
-              <Heading kicker="04 / FORECASTING" title="Revenue outlook" copy="Chronological holdout evaluation and recursive revenue projections." action={<button className="action-button" onClick={() => void execute(() => apiRequest<RecordData>("forecast?horizon=12"), "Forecast generated.", setForecast)} disabled={busy}><TrendingUp size={13}/>Generate forecast</button>}/>
-              {!forecast ? <div className="empty-state">Connect the ORION API and generate a forecast to view holdout diagnostics, the seasonal-naive benchmark and forward projections.</div> : <>
-                <div className="metric-grid"><Metric label="Holdout MAE" value={money(forecast.metrics?.holdout_mae)} note="Mean absolute error" icon={Gauge}/><Metric label="Holdout RMSE" value={money(forecast.metrics?.holdout_rmse)} note="Root mean squared error" icon={Activity}/><Metric label="Holdout MAPE" value={typeof forecast.metrics?.holdout_mape_percent === "number" ? forecast.metrics.holdout_mape_percent.toFixed(1) + "%" : "—"} note="Mean absolute percentage error" icon={Target}/><Metric label="Seasonal naive MAE" value={money(forecast.metrics?.seasonal_naive_mae)} note="Baseline comparison" icon={ChartNoAxesCombined}/></div>
-                <div className="panel" style={{ marginTop: 13 }}><div className="panel-head"><div><div className="panel-title">Observed and projected revenue</div><div className="panel-subtitle">Forward bands are approximate, not calibrated guarantees</div></div><span className="panel-badge">12 MONTHS</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData}><CartesianGrid stroke="rgba(147,171,191,.1)" vertical={false}/><XAxis dataKey="month" tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><YAxis tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><Tooltip contentStyle={{ background: "#102235", border: "1px solid #29465a", borderRadius: 10, fontSize: 10 }}/><Area dataKey="actual" name="Observed" stroke="#69e1b3" strokeWidth={2.5} fill="#69e1b3" fillOpacity={.1}/><Area dataKey="projected" name="Forecast" stroke="#e7bd75" strokeDasharray="5 4" strokeWidth={2} fill="#e7bd75" fillOpacity={.06}/></AreaChart></ResponsiveContainer></div><table className="data-table"><thead><tr><th>PERIOD</th><th>FORECAST</th><th>LOWER BAND</th><th>UPPER BAND</th></tr></thead><tbody>{(forecast.forecast || []).slice(0, 8).map((row: RecordData) => <tr key={row.date}><td>{new Date(row.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}</td><td>{money(row.forecast)}</td><td>{money(row.lower)}</td><td>{money(row.upper)}</td></tr>)}</tbody></table></div>
-              </>}
-            </>}
+            {view === "Data Workbench" && <DataWorkbench onRunsChanged={loadRuns}/>}
+
+            {view === "Forecasting" && <ForecastingStudio/>}
 
             {view === "Bayesian Lab" && <>
               <Heading kicker="05 / BAYESIAN EXPERIMENTATION" title="Conversion experiment lab" copy="Compare two conversion rates with independent Beta-Binomial posterior distributions."/>
@@ -261,41 +262,9 @@ export default function OrionWorkspace() {
               </div>
             </>}
 
-            {view === "Scenario Studio" && <>
-              <Heading kicker="06 / MONTE CARLO SIMULATION" title="Scenario studio" copy="Stress-test operating assumptions and inspect the distribution of possible financial outcomes."/>
-              <div className="grid-2">
-                <Panel title="Scenario assumptions" subtitle="Adjust inputs before running the simulation">
-                  <div className="form-grid">
-                    <div><label className="form-label">BASE MONTHLY REVENUE ($)</label><input className="input" type="number" value={scenario.base_monthly_revenue} onChange={(e) => setScenario({ ...scenario, base_monthly_revenue: Number(e.target.value) })}/></div>
-                    <div><label className="form-label">FIXED MONTHLY COST ($)</label><input className="input" type="number" value={scenario.fixed_monthly_cost} onChange={(e) => setScenario({ ...scenario, fixed_monthly_cost: Number(e.target.value) })}/></div>
-                    <div><label className="form-label">GROSS MARGIN</label><input className="input" type="number" step=".01" min=".05" max=".85" value={scenario.gross_margin} onChange={(e) => setScenario({ ...scenario, gross_margin: Number(e.target.value) })}/></div>
-                    <div><label className="form-label">MONTHLY GROWTH RATE</label><input className="input" type="number" step=".001" value={scenario.monthly_growth_rate} onChange={(e) => setScenario({ ...scenario, monthly_growth_rate: Number(e.target.value) })}/></div>
-                    <div><label className="form-label">MARKETING LIFT</label><input className="input" type="number" step=".001" value={scenario.marketing_lift} onChange={(e) => setScenario({ ...scenario, marketing_lift: Number(e.target.value) })}/></div>
-                    <div><label className="form-label">HORIZON (MONTHS)</label><input className="input" type="number" min="1" max="36" value={scenario.months} onChange={(e) => setScenario({ ...scenario, months: Number(e.target.value) })}/></div>
-                  </div>
-                  <button className="action-button" style={{ marginTop: 16 }} onClick={() => void execute(() => apiRequest<RecordData>("scenario", { method: "POST", body: JSON.stringify(scenario) }), "Scenario completed and saved to the decision archive.", (result) => { setScenarioResult(result); void loadRuns(); })} disabled={busy}><Zap size={13}/>{busy ? "Simulating..." : "Run 5,000 simulations"}</button>
-                </Panel>
-                <Panel title="Simulation outcomes" subtitle="Cumulative revenue and operating profit · percentile distribution">
-                  {scenarioResult ? <><div className="metric-value">{money(scenarioResult.totals?.profit_median)}</div><div className="metric-note">Median cumulative operating profit</div><div className="signal-row"><div className="signal-icon"><TrendingUp size={14}/></div><div><div className="signal-title">Positive cumulative profit</div><div className="signal-copy">{pct(scenarioResult.totals?.probability_positive_profit)} of simulation draws</div></div></div><div className="signal-row"><div className="signal-icon"><CircleDollarSign size={14}/></div><div><div className="signal-title">Median cumulative revenue</div><div className="signal-copy">{money(scenarioResult.totals?.revenue_median)}</div></div></div></> : <div className="empty-state">Simulation results appear here after the backend completes the run.</div>}
-                </Panel>
-              </div>
-              {scenarioResult && <div className="panel" style={{ marginTop: 13 }}><div className="panel-head"><div><div className="panel-title">Monthly revenue distribution</div><div className="panel-subtitle">10th, 50th and 90th percentile paths</div></div><span className="panel-badge">MONTE CARLO</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={scenarioResult.summary}><CartesianGrid stroke="rgba(147,171,191,.1)" vertical={false}/><XAxis dataKey="month" tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><YAxis tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><Tooltip contentStyle={{ background: "#102235", border: "1px solid #29465a", borderRadius: 10, fontSize: 10 }}/><Area dataKey="revenue_p90" name="90th percentile" stroke="#e7bd75" fill="#e7bd75" fillOpacity={.08}/><Area dataKey="revenue_median" name="Median" stroke="#69e1b3" fill="#69e1b3" fillOpacity={.1}/><Area dataKey="revenue_p10" name="10th percentile" stroke="#6b9ab3" fill="#6b9ab3" fillOpacity={.06}/></AreaChart></ResponsiveContainer></div></div>}
-            </>}
+            {view === "Scenario Studio" && <ScenarioComparison/>}
 
-            {view === "Optimisation" && <>
-              <Heading kicker="07 / CONSTRAINED OPTIMISATION" title="Resource allocation engine" copy="Allocate a budget across channels using a transparent linear objective and explicit share constraints."/>
-              <div className="grid-2">
-                <Panel title="Allocation controls" subtitle="Set the available investment budget">
-                  <label className="form-label">TOTAL BUDGET ($)</label><input className="input" type="number" min="10000" value={budget} onChange={(e) => setBudget(Number(e.target.value))}/>
-                  <div className="notice" style={{ marginTop: 13 }}>The reference channel returns and allocation bounds are illustrative assumptions. The optimiser solves the declared mathematical problem, not a causal marketing-effect model.</div>
-                  <button className="action-button" style={{ marginTop: 15 }} onClick={() => void execute(() => apiRequest<RecordData>("optimise", { method: "POST", body: JSON.stringify({ budget }) }), "Allocation optimised and saved to the decision archive.", (result) => { setOptimisation(result); void loadRuns(); })} disabled={busy}><Target size={13}/>Optimise allocation</button>
-                </Panel>
-                <Panel title="Optimisation result" subtitle="Expected contribution under the configured objective">
-                  {optimisation ? <><div className="metric-value">{money(optimisation.expected_net_contribution)}</div><div className="metric-note">Expected net contribution</div><div className="signal-row"><div className="signal-icon"><Wallet size={14}/></div><div><div className="signal-title">Allocated budget</div><div className="signal-copy">{money(optimisation.allocated)} of {money(optimisation.budget)}</div></div></div></> : <div className="empty-state">Run the optimiser to calculate a feasible allocation.</div>}
-                </Panel>
-              </div>
-              {optimisation && <div className="panel" style={{ marginTop: 13 }}><div className="panel-head"><div><div className="panel-title">Recommended channel allocation</div><div className="panel-subtitle">Expected contribution uses configured marginal-return coefficients</div></div><span className="panel-badge">HIGHS SOLVER</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={optimisation.allocation} margin={{ left: 8, right: 12 }}><CartesianGrid stroke="rgba(147,171,191,.1)" vertical={false}/><XAxis dataKey="channel" tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><YAxis tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><Tooltip contentStyle={{ background: "#102235", border: "1px solid #29465a", borderRadius: 10, fontSize: 10 }}/><Bar dataKey="allocation" name="Budget allocation" fill="#69e1b3" radius={[5,5,0,0]}>{optimisation.allocation.map((_: RecordData, index: number) => <Cell key={index} fill={["#69e1b3", "#69b7c5", "#d9b878", "#8d8fe0"][index % 4]}/>)}</Bar></BarChart></ResponsiveContainer></div><table className="data-table"><thead><tr><th>CHANNEL</th><th>ALLOCATION</th><th>SHARE</th><th>EXPECTED CONTRIBUTION</th></tr></thead><tbody>{optimisation.allocation.map((row: RecordData) => <tr key={row.channel}><td>{row.channel}</td><td>{money(row.allocation)}</td><td>{pct(row.budget_share)}</td><td>{money(row.expected_contribution)}</td></tr>)}</tbody></table></div>}
-            </>}
+            {view === "Optimisation" && <OptimisationStudio/>}
 
             {view === "Decision Archive" && <>
               <Heading kicker="08 / GOVERNANCE & AUDIT" title="Decision archive" copy="A durable record of scenario simulations and optimisation runs executed through the ORION API." action={<button className="ghost-button" onClick={() => void loadRuns()}><RefreshCw size={12}/>Refresh archive</button>}/>

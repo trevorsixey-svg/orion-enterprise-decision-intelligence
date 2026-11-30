@@ -23,11 +23,12 @@ It is designed as a reproducible engineering demonstrator: the included enterpri
 |---|---|
 | Executive Intelligence | Enterprise KPIs, operating signals and decision context |
 | Predictive Intelligence | Churn-risk classification, model evaluation and feature importance |
+| Data Workbench | Validated CSV/XLSX customer imports, dataset library, three-model comparison and customer-level holdout risk |
 | Causal Intelligence | Cross-fitted augmented inverse-probability weighting (AIPW), confidence intervals and covariate balance |
 | Forecasting | Lag-based revenue forecasting, temporal holdout evaluation and prediction bands |
 | Bayesian Lab | Beta-binomial conversion comparison and posterior probability of improvement |
-| Scenario Studio | Monte Carlo revenue and operating-profit simulation |
-| Optimisation Engine | Linear-programming resource allocation under budget and channel constraints |
+| Scenario Studio | Side-by-side downside, base and upside Monte Carlo comparisons |
+| Optimisation Engine | Linear-programming resource allocation with editable channel returns and share bounds |
 | Decision Archive | SQLite persistence for scenario and optimisation runs |
 
 ## Technology
@@ -57,6 +58,8 @@ In a second terminal:
 
 Open http://localhost:3000. Configure ORION_API_URL in frontend/.env.local to point to the FastAPI service. The Next.js server proxies API calls.
 
+For local-only customer dataset imports, set ORION_ALLOW_DATA_UPLOAD=true in the backend environment. Uploads remain disabled by default. Use synthetic or authorised non-sensitive data only; the reference SQLite database is not encrypted.
+
 ### Deploy the frontend
 
 Deploy frontend/ as a separate Next.js project (Vercel is supported). Set the root directory to frontend and configure ORION_API_URL to the HTTPS base URL of the deployed FastAPI service. See frontend/README.md for details.
@@ -65,11 +68,11 @@ The original Streamlit workbench remains available as an analytical reference in
 
 ## Architecture
 
-- **Data layer:** deterministic synthetic enterprise customer records and monthly revenue observations.
+- **Data layer:** deterministic synthetic data plus validated CSV/XLSX customer imports stored as compressed SQLite records.
 - **Analytics layer:** isolated modules for prediction, causal estimation, forecasting, Bayesian analysis, simulation and optimisation.
 - **Application layer:** Streamlit analytical workspace with session-backed results.
 - **Service layer:** FastAPI endpoints exposing the same analytical engines.
-- **Persistence layer:** SQLite decision-run archive.
+- **Persistence layer:** SQLite decision-run archive and customer dataset library.
 - **Quality layer:** unit and integration tests across Python 3.11, 3.12 and 3.13.
 
 See the System Architecture and Methodology documents in the docs directory.
@@ -111,6 +114,14 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | POST | /optimise | Constrained resource allocation |
 | GET | /runs | Recent saved decision runs |
 | GET | /runs/{run_id} | Retrieve one saved run |
+| POST | /scenario/compare | Compare two to five Monte Carlo scenarios |
+| POST | /datasets/upload | Validate and persist a CSV/XLSX customer dataset (disabled by default) |
+| GET | /datasets | List saved datasets |
+| GET | /datasets/{dataset_id}/preview | Preview validated customer rows |
+| GET | /datasets/{dataset_id}/overview | Dataset summary and causal-readiness check |
+| POST | /datasets/{dataset_id}/model-comparison | Compare logistic regression, random forest and gradient boosting |
+| GET | /datasets/{dataset_id}/causal | Run AIPW when required outcome and treatment columns exist |
+| DELETE | /datasets/{dataset_id} | Delete a saved dataset |
 
 ## Run quality checks
 

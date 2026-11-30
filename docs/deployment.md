@@ -29,7 +29,7 @@ The container exposes Streamlit on port 8501 and retains the SQLite archive in a
 
 ## Environment
 
-Copy .env.example to .env if a custom database path is required. Never commit secrets or local database files.
+Copy .env.example to .env if a custom database path is required. Dataset uploads are disabled by default. For trusted local development only, explicitly set ORION_ALLOW_DATA_UPLOAD=true. Never enable unauthenticated public uploads, and never commit secrets or local database files.
 
 ## Production checklist
 

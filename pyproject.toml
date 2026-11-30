@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orion-enterprise-decision-intelligence"
-version = "1.0.0"
+version = "1.1.0"
 description = "Enterprise decision intelligence with predictive, causal, Bayesian, simulation and optimisation analytics."
 requires-python = ">=3.11"
 dependencies = [
@@ -16,7 +16,9 @@ dependencies = [
   "streamlit>=1.40,<2",
   "fastapi>=0.115,<1",
   "uvicorn[standard]>=0.30,<1",
-  "pydantic>=2.8,<3"
+  "pydantic>=2.8,<3",
+  "python-multipart>=0.0.9,<1",
+  "openpyxl>=3.1,<4"
 ]
 
 [project.optional-dependencies]

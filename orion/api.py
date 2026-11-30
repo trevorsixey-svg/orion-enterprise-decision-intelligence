@@ -1,25 +1,36 @@
-"""FastAPI service exposing ORION analytical modules."""
+"""FastAPI service exposing ORION analytical and dataset workflows."""
 
+import os
 from functools import lru_cache
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 
 from orion.bayesian import compare_conversion_rates
-from orion.causal import estimate_treatment_effect
+from orion.causal import COVARIATES, estimate_treatment_effect
 from orion.data import generate_enterprise_data, generate_monthly_revenue
+from orion.datasets import DatasetStore, read_customer_upload
 from orion.forecasting import forecast_revenue
 from orion.optimisation import optimise_budget
-from orion.predictive import evaluate_churn_model
+from orion.predictive import compare_churn_models, evaluate_churn_model
 from orion.scenarios import simulate_scenario
-from orion.schemas import BayesianRequest, OptimisationRequest, ScenarioRequest
+from orion.schemas import (
+    BayesianRequest,
+    OptimisationRequest,
+    ScenarioComparisonRequest,
+    ScenarioRequest,
+)
 from orion.storage import DecisionStore
 
 app = FastAPI(
     title="ORION AI Decision Intelligence API",
-    version="1.0.0",
-    description="Predictive, causal, Bayesian, forecasting, scenario and optimisation endpoints.",
+    version="1.1.0",
+    description=(
+        "Predictive, causal, Bayesian, forecasting, scenario, optimisation "
+        "and validated customer-dataset workflows."
+    ),
 )
 store = DecisionStore()
+dataset_store = DatasetStore()
 
 
 @lru_cache(maxsize=1)
@@ -32,9 +43,24 @@ def _revenue_data():
     return generate_monthly_revenue(periods=72, seed=42)
 
 
+def _load_dataset(dataset_id: str):
+    result = dataset_store.get_dataset(dataset_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    return result
+
+
+def _upload_enabled() -> bool:
+    return os.getenv("ORION_ALLOW_DATA_UPLOAD", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "orion-ai", "version": "1.0.0"}
+    return {"status": "ok", "service": "orion-ai", "version": "1.1.0"}
 
 
 @app.get("/overview")
@@ -48,6 +74,7 @@ def overview() -> dict:
         "churn_rate": float(data["churn"].mean()),
         "campaign_treatment_rate": float(data["campaign_treatment"].mean()),
         "latest_monthly_revenue": float(revenue["revenue"].iloc[-1]),
+        "data_source": "seeded_synthetic",
     }
 
 
@@ -58,6 +85,7 @@ def predictive() -> dict:
         "metrics": result["metrics"],
         "feature_importance": result["feature_importance"].to_dict(orient="records"),
         "confusion_matrix": result["confusion_matrix"],
+        "data_source": "seeded_synthetic",
     }
 
 
@@ -77,6 +105,8 @@ def forecast(horizon: int = 12) -> dict:
         "metrics": result["metrics"],
         "forecast": result["forecast"].to_dict(orient="records"),
         "validation": result["validation"].to_dict(orient="records"),
+        "horizon": horizon,
+        "data_source": "seeded_synthetic",
     }
 
 
@@ -96,9 +126,48 @@ def scenario(request: ScenarioRequest) -> dict:
     }
 
 
+@app.post("/scenario/compare")
+def compare_scenarios(request: ScenarioComparisonRequest) -> dict:
+    comparisons = []
+    for variant in request.scenarios:
+        parameters = variant.model_dump(exclude={"name"})
+        result = simulate_scenario(**parameters)
+        comparisons.append(
+            {
+                "name": variant.name,
+                "assumptions": result["assumptions"],
+                "totals": result["totals"],
+                "summary": result["summary"].to_dict(orient="records"),
+            }
+        )
+    run_id = store.save_run(
+        "scenario_comparison",
+        f"Comparison of {len(comparisons)} operating scenarios",
+        {
+            "scenarios": [
+                {
+                    "name": item["name"],
+                    "assumptions": item["assumptions"],
+                    "totals": item["totals"],
+                }
+                for item in comparisons
+            ]
+        },
+    )
+    return {"run_id": run_id, "scenarios": comparisons}
+
+
 @app.post("/optimise")
 def optimise(request: OptimisationRequest) -> dict:
-    result = optimise_budget(budget=request.budget)
+    channels = (
+        [item.model_dump() for item in request.channels]
+        if request.channels is not None
+        else None
+    )
+    try:
+        result = optimise_budget(budget=request.budget, channels=channels)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     run_id = store.save_run(
         "optimisation",
         f"Budget allocation: {request.budget:,.0f}",
@@ -117,6 +186,8 @@ def optimise(request: OptimisationRequest) -> dict:
         "expected_contribution": result["expected_contribution"],
         "expected_net_contribution": result["expected_net_contribution"],
         "allocation": result["allocation"].to_dict(orient="records"),
+        "solver": result["solver"],
+        "solver_status": result["solver_status"],
     }
 
 
@@ -148,3 +219,136 @@ def bayesian(request: BayesianRequest) -> dict:
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/datasets/upload")
+async def upload_dataset(file: UploadFile = File(...)) -> dict:
+    if not _upload_enabled():
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Dataset uploads are disabled on this deployment. Enable "
+                "ORION_ALLOW_DATA_UPLOAD only in a trusted, access-controlled environment."
+            ),
+        )
+    filename = file.filename or "customer-upload.csv"
+    try:
+        content = await file.read(10 * 1024 * 1024 + 1)
+        frame = read_customer_upload(filename, content)
+    except (ValueError, UnicodeDecodeError, OSError, ImportError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="The file could not be parsed. Check that it is a valid CSV or XLSX workbook.",
+        ) from exc
+    finally:
+        await file.close()
+
+    metadata = dataset_store.save_dataset(filename, frame)
+    return {
+        **metadata,
+        "required_columns": sorted(
+            ["age", "tenure_months", "monthly_spend", "support_tickets",
+             "engagement_score", "discount_exposure", "campaign_treatment", "churn"]
+        ),
+        "optional_causal_columns": ["profit_12m", "campaign_treatment"],
+        "message": "Dataset validated and saved. Uploaded records are not modified or imputed.",
+    }
+
+
+@app.get("/datasets")
+def list_datasets(limit: int = 50) -> list[dict]:
+    return dataset_store.list_datasets(limit)
+
+
+@app.get("/datasets/{dataset_id}/preview")
+def preview_dataset(dataset_id: str, limit: int = 20) -> dict:
+    metadata, frame = _load_dataset(dataset_id)
+    safe_limit = max(1, min(limit, 100))
+    return {
+        "dataset": metadata,
+        "preview": frame.head(safe_limit).to_dict(orient="records"),
+    }
+
+
+@app.get("/datasets/{dataset_id}/overview")
+def dataset_overview(dataset_id: str) -> dict:
+    metadata, frame = _load_dataset(dataset_id)
+    return {
+        "dataset": metadata,
+        "churn_rate": float(frame["churn"].mean()),
+        "average_monthly_spend": float(frame["monthly_spend"].mean()),
+        "average_tenure_months": float(frame["tenure_months"].mean()),
+        "average_engagement": float(frame["engagement_score"].mean()),
+        "churned_customers": int(frame["churn"].sum()),
+        "retained_customers": int((frame["churn"] == 0).sum()),
+        "causal_ready": set(COVARIATES + ["profit_12m", "campaign_treatment"]).issubset(
+            frame.columns
+        ),
+        "data_source": "uploaded_dataset",
+    }
+
+
+@app.post("/datasets/{dataset_id}/model-comparison")
+def dataset_model_comparison(dataset_id: str) -> dict:
+    metadata, frame = _load_dataset(dataset_id)
+    try:
+        result = compare_churn_models(frame)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    predictions = result["predictions"].head(250).to_dict(orient="records")
+    feature_importance = result["feature_importance"].to_dict(orient="records")
+    payload = {
+        "dataset_id": dataset_id,
+        "filename": metadata["filename"],
+        "best_model": result["best_model"],
+        "models": result["models"],
+        "feature_importance": feature_importance,
+        "confusion_matrix": result["confusion_matrix"],
+        "holdout_rows": result["holdout_rows"],
+        "top_customer_risks": predictions[:50],
+    }
+    run_id = store.save_run(
+        "model_comparison",
+        f"Model comparison: {metadata['filename']}",
+        payload,
+    )
+    return {
+        **payload,
+        "run_id": run_id,
+        "predictions": predictions,
+        "prediction_rows_returned": len(predictions),
+        "prediction_rows_total": result["holdout_rows"],
+        "note": "Risk scores are holdout predictions, not guaranteed future outcomes.",
+    }
+
+
+@app.get("/datasets/{dataset_id}/causal")
+def dataset_causal_analysis(dataset_id: str) -> dict:
+    metadata, frame = _load_dataset(dataset_id)
+    required = set(COVARIATES + ["profit_12m", "campaign_treatment"])
+    missing = sorted(required - set(frame.columns))
+    if missing:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Causal analysis requires additional columns: {', '.join(missing)}",
+        )
+    try:
+        result = estimate_treatment_effect(frame)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    safe_result = {key: value for key, value in result.items() if key != "pseudo_outcomes"}
+    run_id = store.save_run(
+        "uploaded_dataset_causal",
+        f"Causal analysis: {metadata['filename']}",
+        {"dataset_id": dataset_id, **safe_result},
+    )
+    return {"run_id": run_id, "dataset": metadata, **safe_result}
+
+
+@app.delete("/datasets/{dataset_id}")
+def delete_dataset(dataset_id: str) -> dict:
+    if not dataset_store.delete_dataset(dataset_id):
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    return {"deleted": True, "dataset_id": dataset_id}

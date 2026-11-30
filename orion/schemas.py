@@ -1,6 +1,6 @@
 """Validated API request schemas."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ScenarioRequest(BaseModel):
@@ -14,8 +14,30 @@ class ScenarioRequest(BaseModel):
     seed: int = Field(default=42, ge=0)
 
 
+class ScenarioVariant(ScenarioRequest):
+    name: str = Field(min_length=2, max_length=48)
+
+
+class ScenarioComparisonRequest(BaseModel):
+    scenarios: list[ScenarioVariant] = Field(min_length=2, max_length=5)
+
+
+class ChannelConstraint(BaseModel):
+    channel: str = Field(min_length=2, max_length=60)
+    marginal_return: float = Field(gt=0, le=20)
+    min_share: float = Field(ge=0, le=1)
+    max_share: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def validate_share_range(self):
+        if self.min_share > self.max_share:
+            raise ValueError("Channel minimum share cannot exceed maximum share.")
+        return self
+
+
 class OptimisationRequest(BaseModel):
     budget: float = Field(default=500_000, gt=0, le=100_000_000)
+    channels: list[ChannelConstraint] | None = Field(default=None, min_length=1, max_length=12)
 
 
 class BayesianRequest(BaseModel):

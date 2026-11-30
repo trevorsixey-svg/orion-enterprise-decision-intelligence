@@ -1,5 +1,9 @@
+from io import BytesIO
+
 from fastapi.testclient import TestClient
 
+from orion.data import generate_enterprise_data
+from orion.datasets import DatasetStore
 import orion.api as api_module
 from orion.storage import DecisionStore
 
@@ -10,6 +14,7 @@ def test_health_and_overview_endpoints():
     overview = client.get("/overview").json()
     assert overview["customer_records"] == 4000
     assert 0 < overview["churn_rate"] < 1
+    assert overview["data_source"] == "seeded_synthetic"
 
 
 def test_scenario_and_optimisation_api_persist_runs(tmp_path):
@@ -32,7 +37,6 @@ def test_api_rejects_invalid_scenario_inputs():
     client = TestClient(api_module.app)
     response = client.post("/scenario", json={"gross_margin": 1.5})
     assert response.status_code == 422
-
 
 
 def test_bayesian_endpoint_returns_posterior_comparison():
@@ -62,3 +66,88 @@ def test_bayesian_endpoint_rejects_invalid_conversion_counts():
         },
     )
     assert response.status_code == 422
+
+
+def test_forecast_endpoint_accepts_configurable_horizon():
+    response = TestClient(api_module.app).get("/forecast?horizon=6")
+    assert response.status_code == 200
+    assert response.json()["horizon"] == 6
+    assert len(response.json()["forecast"]) == 6
+
+
+def test_scenario_comparison_and_custom_optimisation():
+    client = TestClient(api_module.app)
+    comparison = client.post(
+        "/scenario/compare",
+        json={
+            "scenarios": [
+                {"name": "Downside", "monthly_growth_rate": -0.01, "months": 6, "simulations": 600},
+                {"name": "Base case", "monthly_growth_rate": 0.01, "months": 6, "simulations": 600},
+                {"name": "Upside", "monthly_growth_rate": 0.025, "months": 6, "simulations": 600},
+            ]
+        },
+    )
+    assert comparison.status_code == 200
+    assert len(comparison.json()["scenarios"]) == 3
+    assert comparison.json()["run_id"]
+
+    optimisation = client.post(
+        "/optimise",
+        json={
+            "budget": 100000,
+            "channels": [
+                {"channel": "Search", "marginal_return": 2.5, "min_share": 0.2, "max_share": 0.6},
+                {"channel": "Lifecycle", "marginal_return": 1.8, "min_share": 0.2, "max_share": 0.8},
+            ],
+        },
+    )
+    assert optimisation.status_code == 200
+    assert len(optimisation.json()["allocation"]) == 2
+
+
+def test_dataset_upload_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("ORION_ALLOW_DATA_UPLOAD", raising=False)
+    response = TestClient(api_module.app).post(
+        "/datasets/upload",
+        files={"file": ("customers.csv", b"age,tenure_months", "text/csv")},
+    )
+    assert response.status_code == 403
+
+
+def test_dataset_upload_preview_model_comparison_and_delete(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORION_ALLOW_DATA_UPLOAD", "true")
+    api_module.dataset_store = DatasetStore(tmp_path / "uploads.sqlite")
+    api_module.store = DecisionStore(tmp_path / "runs.sqlite")
+    frame = generate_enterprise_data(n=420, seed=31)
+    csv_bytes = frame.to_csv(index=False).encode("utf-8")
+    client = TestClient(api_module.app)
+
+    uploaded = client.post(
+        "/datasets/upload",
+        files={"file": ("orion_customers.csv", BytesIO(csv_bytes), "text/csv")},
+    )
+    assert uploaded.status_code == 200
+    metadata = uploaded.json()
+    dataset_id = metadata["dataset_id"]
+    assert metadata["row_count"] == 420
+
+    preview = client.get(f"/datasets/{dataset_id}/preview?limit=7")
+    assert preview.status_code == 200
+    assert len(preview.json()["preview"]) == 7
+
+    overview = client.get(f"/datasets/{dataset_id}/overview")
+    assert overview.status_code == 200
+    assert overview.json()["causal_ready"] is True
+
+    comparison = client.post(f"/datasets/{dataset_id}/model-comparison")
+    assert comparison.status_code == 200
+    assert len(comparison.json()["models"]) == 3
+    assert comparison.json()["predictions"]
+
+    causal = client.get(f"/datasets/{dataset_id}/causal")
+    assert causal.status_code == 200
+    assert "pseudo_outcomes" not in causal.json()
+
+    deleted = client.delete(f"/datasets/{dataset_id}")
+    assert deleted.status_code == 200
+    assert client.get(f"/datasets/{dataset_id}/preview").status_code == 404

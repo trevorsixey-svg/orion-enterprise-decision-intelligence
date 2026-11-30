@@ -22,7 +22,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
         "Content-Type": request.headers.get("content-type") || "application/json",
         Accept: "application/json"
       },
-      body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.text(),
+      body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(),
       cache: "no-store",
       redirect: "manual"
     });
@@ -42,3 +42,4 @@ async function proxy(request: NextRequest, context: RouteContext) {
 }
 export const GET = proxy;
 export const POST = proxy;
+export const DELETE = proxy;
