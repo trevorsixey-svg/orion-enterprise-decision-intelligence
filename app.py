@@ -1,5 +1,6 @@
-import copy
 """ORION AI Streamlit decision intelligence workbench."""
+
+import copy
 
 import pandas as pd
 import plotly.express as px
