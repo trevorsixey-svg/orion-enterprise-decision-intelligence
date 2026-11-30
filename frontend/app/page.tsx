@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity, ArrowUpRight, BarChart3, BrainCircuit, Calculator, ChartNoAxesCombined,
   CircleDollarSign, Database, FlaskConical, Gauge, GitBranch, LayoutDashboard, Menu,
@@ -50,10 +49,10 @@ function Panel({ title, subtitle, badge, children }: { title: string; subtitle: 
 }
 
 function Metric({ label, value, note, icon: Icon, gold = false }: { label: string; value: string; note: string; icon: any; gold?: boolean }) {
-  return <motion.div className="metric-card" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .25 }}>
+  return <div className="metric-card">
     <div className="metric-label"><Icon size={13} color={gold ? "#e7bd75" : "#69e1b3"}/>{label}</div>
     <div className="metric-value">{value}</div><div className="metric-note">{note}</div>
-  </motion.div>;
+  </div>;
 }
 
 export default function OrionWorkspace() {
@@ -183,8 +182,8 @@ export default function OrionWorkspace() {
         {error && <div className="notice error-notice" style={{ marginBottom: 12 }}>{error}</div>}
         {notice && <div className="notice" style={{ marginBottom: 12 }}>{notice}</div>}
 
-        <AnimatePresence mode="wait">
-          <motion.div key={view} initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: .18 }}>
+        
+          <div key={view}>
             {view === "Overview" && <>
               <Heading kicker="01 / EXECUTIVE INTELLIGENCE" title="Enterprise performance" copy="A consolidated view of customer economics, churn exposure and revenue trajectory." action={<span className="panel-badge">{mode === "connected" ? "LIVE SYNTHETIC DATA" : "ILLUSTRATIVE PREVIEW"}</span>}/>
               <div className="metric-grid">
@@ -304,8 +303,8 @@ export default function OrionWorkspace() {
                 {runs.length ? <table className="data-table"><thead><tr><th>RUN ID</th><th>TYPE</th><th>TITLE</th><th>CREATED</th></tr></thead><tbody>{runs.map((run) => <tr key={run.run_id}><td style={{ fontFamily: "monospace", fontSize: 9 }}>{String(run.run_id).slice(0, 13)}…</td><td><span className="badge green">{run.run_type}</span></td><td>{run.title}</td><td>{new Date(run.created_at).toLocaleString()}</td></tr>)}</tbody></table> : <div className="empty-state">No saved runs are available. Run a scenario or optimisation to create an archive record. The API must be connected.</div>}
               </div>
             </>}
-          </motion.div>
-        </AnimatePresence>
+          </div>
+        
         <div className="footer"><span>ORION AI · ENTERPRISE DECISION INTELLIGENCE</span><span>Reproducible analytics · Explicit uncertainty · Human-led decisions</span></div>
       </div>
     </main>
