@@ -16,3 +16,14 @@ class ScenarioRequest(BaseModel):
 
 class OptimisationRequest(BaseModel):
     budget: float = Field(default=500_000, gt=0, le=100_000_000)
+
+
+class BayesianRequest(BaseModel):
+    conversions_a: int = Field(ge=0)
+    trials_a: int = Field(gt=0)
+    conversions_b: int = Field(ge=0)
+    trials_b: int = Field(gt=0)
+    prior_alpha: float = Field(default=1.0, gt=0)
+    prior_beta: float = Field(default=1.0, gt=0)
+    draws: int = Field(default=50000, ge=1000, le=250000)
+    seed: int = Field(default=42, ge=0)
