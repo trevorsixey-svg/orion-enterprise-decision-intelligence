@@ -30,6 +30,33 @@ Python · NumPy · Pandas · SciPy · scikit-learn · Streamlit · Plotly · Fas
 
 The core platform does not require a paid API or hosted model. Optional advanced libraries are declared as extras rather than mandatory dependencies.
 
+
+## Premium SaaS frontend
+
+A dedicated Next.js application is available in **frontend/**. It provides a branded enterprise decision workspace while retaining the Python analytical engines as the calculation layer.
+
+### Run the full platform locally
+
+Start the API from the repository root:
+
+    python -m pip install -r requirements.txt
+    uvicorn orion.api:app --reload --host 127.0.0.1 --port 8000
+
+In a second terminal:
+
+    cd frontend
+    npm install
+    cp .env.example .env.local
+    npm run dev
+
+Open http://localhost:3000. Configure ORION_API_URL in frontend/.env.local to point to the FastAPI service. The Next.js server proxies API calls.
+
+### Deploy the frontend
+
+Deploy frontend/ as a separate Next.js project (Vercel is supported). Set the root directory to frontend and configure ORION_API_URL to the HTTPS base URL of the deployed FastAPI service. See frontend/README.md for details.
+
+The original Streamlit workbench remains available as an analytical reference interface. The dedicated frontend is the premium product experience.
+
 ## Architecture
 
 - **Data layer:** deterministic synthetic enterprise customer records and monthly revenue observations.
