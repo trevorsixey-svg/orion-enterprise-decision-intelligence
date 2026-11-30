@@ -4,13 +4,14 @@ from functools import lru_cache
 
 from fastapi import FastAPI, HTTPException
 
+from orion.bayesian import compare_conversion_rates
 from orion.causal import estimate_treatment_effect
 from orion.data import generate_enterprise_data, generate_monthly_revenue
 from orion.forecasting import forecast_revenue
 from orion.optimisation import optimise_budget
 from orion.predictive import evaluate_churn_model
 from orion.scenarios import simulate_scenario
-from orion.schemas import OptimisationRequest, ScenarioRequest
+from orion.schemas import BayesianRequest, OptimisationRequest, ScenarioRequest
 from orion.storage import DecisionStore
 
 app = FastAPI(
@@ -130,3 +131,20 @@ def get_run(run_id: str) -> dict:
     if result is None:
         raise HTTPException(status_code=404, detail="Decision run not found.")
     return result
+
+
+@app.post("/bayesian")
+def bayesian(request: BayesianRequest) -> dict:
+    try:
+        return compare_conversion_rates(
+            conversions_a=request.conversions_a,
+            trials_a=request.trials_a,
+            conversions_b=request.conversions_b,
+            trials_b=request.trials_b,
+            prior_alpha=request.prior_alpha,
+            prior_beta=request.prior_beta,
+            draws=request.draws,
+            seed=request.seed,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
