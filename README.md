@@ -47,6 +47,10 @@ A dedicated Next.js application is available in **frontend/**. It provides a bra
 Start the API from the repository root:
 
     python -m pip install -r requirements.txt
+    Copy-Item .env.example .env
+
+For trusted local testing only, edit .env and set ORION_ALLOW_DATA_UPLOAD=true. Then start the API:
+
     uvicorn orion.api:app --reload --host 127.0.0.1 --port 8000
 
 In a second terminal:

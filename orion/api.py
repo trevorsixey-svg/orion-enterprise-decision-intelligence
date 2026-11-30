@@ -4,6 +4,7 @@ import os
 from functools import lru_cache
 from typing import Annotated
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
 from orion.bayesian import compare_conversion_rates
@@ -21,6 +22,8 @@ from orion.schemas import (
     ScenarioRequest,
 )
 from orion.storage import DecisionStore
+
+load_dotenv()
 
 app = FastAPI(
     title="ORION AI Decision Intelligence API",
