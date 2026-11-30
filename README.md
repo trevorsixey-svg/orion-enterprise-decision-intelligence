@@ -11,6 +11,12 @@ It is designed as a reproducible engineering demonstrator: the included enterpri
   <img src="https://img.shields.io/badge/License-MIT-16877F?style=for-the-badge" alt="MIT licence">
 </p>
 
+<p>
+  <a href="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions"><img src="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions/workflows/ci.yml/badge.svg" alt="ORION AI Python CI"></a>
+  <a href="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions/workflows/frontend.yml"><img src="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions/workflows/frontend.yml/badge.svg" alt="ORION AI Frontend CI"></a>
+  <img src="https://img.shields.io/badge/Frontend-Next.js%20%2B%20React-111827?style=flat-square&logo=nextdotjs" alt="Next.js frontend">
+</p>
+
 ## Platform modules
 
 | Module | Capability |
