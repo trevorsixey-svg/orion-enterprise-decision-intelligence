@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orion-enterprise-decision-intelligence"
+version = "1.0.0"
+description = "Enterprise decision intelligence with predictive, causal, Bayesian, simulation and optimisation analytics."
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26,<3",
+  "pandas>=2.2,<4",
+  "scipy>=1.13,<2",
+  "scikit-learn>=1.5,<2",
+  "plotly>=5.24,<7",
+  "streamlit>=1.40,<2",
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.30,<1",
+  "pydantic>=2.8,<3"
+]
+
+[project.optional-dependencies]
+causal = ["dowhy>=0.12,<1"]
+bayesian = ["pymc>=5.15,<7"]
+explainability = ["shap>=0.46,<1"]
+optimisation = ["ortools>=9.10,<10"]
+all = ["dowhy>=0.12,<1", "pymc>=5.15,<7", "shap>=0.46,<1", "ortools>=9.10,<10"]
+
+[tool.setuptools.packages.find]
+include = ["orion*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

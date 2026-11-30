@@ -1,0 +1,18 @@
+"""Validated API request schemas."""
+
+from pydantic import BaseModel, Field
+
+
+class ScenarioRequest(BaseModel):
+    base_monthly_revenue: float = Field(default=250_000, gt=0)
+    gross_margin: float = Field(default=0.34, ge=0.05, le=0.85)
+    fixed_monthly_cost: float = Field(default=120_000, ge=0)
+    monthly_growth_rate: float = Field(default=0.012, ge=-0.15, le=0.15)
+    marketing_lift: float = Field(default=0.003, ge=-0.10, le=0.10)
+    months: int = Field(default=12, ge=1, le=36)
+    simulations: int = Field(default=5000, ge=500, le=50_000)
+    seed: int = Field(default=42, ge=0)
+
+
+class OptimisationRequest(BaseModel):
+    budget: float = Field(default=500_000, gt=0, le=100_000_000)

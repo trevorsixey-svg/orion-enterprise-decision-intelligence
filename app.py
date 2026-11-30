@@ -1,0 +1,421 @@
+"""ORION AI Streamlit decision intelligence workbench."""
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from orion.bayesian import compare_conversion_rates
+from orion.causal import estimate_treatment_effect
+from orion.data import generate_enterprise_data, generate_monthly_revenue
+from orion.forecasting import forecast_revenue
+from orion.optimisation import optimise_budget
+from orion.predictive import evaluate_churn_model
+from orion.scenarios import simulate_scenario
+from orion.storage import DecisionStore
+
+st.set_page_config(
+    page_title="ORION AI | Decision Intelligence",
+    page_icon="◈",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.markdown(
+    """
+    <style>
+    :root{--ink:#17243a;--muted:#65758b;--line:#dce5ee;--navy:#101d31;--teal:#0d9488;--cyan:#42b7c8;--canvas:#f3f6fa}
+    .stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:var(--canvas);color:var(--ink)}
+    .block-container{max-width:1550px;padding:1.2rem 2rem 3rem}
+    [data-testid="stSidebar"]{background:#fff;border-right:1px solid var(--line)}
+    [data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3,[data-testid="stMarkdownContainer"] p{color:var(--ink)}
+    [data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{color:var(--muted)}
+    .hero{padding:2.1rem 2.4rem;border-radius:24px;background:linear-gradient(118deg,#101d31 0%,#173c56 58%,#087b78 100%);color:#fff;margin-bottom:1.2rem;box-shadow:0 18px 44px rgba(16,29,49,.14)}
+    .hero .eyebrow{font-size:.7rem;letter-spacing:.18em;text-transform:uppercase;font-weight:850;color:#bce9e6}
+    .hero h1{font-size:clamp(2.2rem,4vw,3.3rem);line-height:1.04;letter-spacing:-.05em;color:#fff;margin:.55rem 0}
+    .hero p{color:#e1edf3;max-width:920px;line-height:1.65;margin:0}
+    .hero .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:1.1rem}
+    .hero .chips span{font-size:.72rem;color:#eaf8f7;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);border-radius:999px;padding:6px 10px}
+    .kicker{font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);font-weight:850;margin:.35rem 0 .2rem}
+    .section-title{font-size:1.45rem;letter-spacing:-.03em;font-weight:780;color:var(--ink);margin:0}
+    .section-copy{font-size:.9rem;color:var(--muted);margin:.2rem 0 1rem}
+    [data-testid="stMetric"]{background:#fff;border:1px solid var(--line);border-radius:15px;padding:13px 15px;box-shadow:0 5px 18px rgba(24,48,74,.04)}
+    [data-testid="stPlotlyChart"],[data-testid="stDataFrame"]{background:#fff;border:1px solid var(--line);border-radius:15px;padding:7px}
+    .notice{border:1px solid #d5e5ec;background:#eaf3f7;border-radius:12px;padding:.85rem 1rem;color:#31516a;font-size:.84rem;line-height:1.55;margin:.55rem 0 1rem}
+    .footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;color:#748399;font-size:.78rem}
+    .stButton>button,.stDownloadButton>button{border-radius:10px;font-weight:700;min-height:2.55rem}
+    @media(max-width:800px){.block-container{padding:1rem}.hero{padding:1.5rem}}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+PALETTE = {"navy": "#15263d", "teal": "#0d9488", "cyan": "#42b7c8", "gold": "#d79a32", "red": "#c65a64"}
+DATA = generate_enterprise_data(n=4000, seed=42)
+REVENUE = generate_monthly_revenue(periods=72, seed=42)
+STORE = DecisionStore()
+
+
+def section(kicker: str, title: str, copy: str) -> None:
+    st.markdown(
+        f'<div class="kicker">{kicker}</div><div class="section-title">{title}</div>'
+        f'<div class="section-copy">{copy}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def money(value: float, compact: bool = False) -> str:
+    if compact and abs(value) >= 1_000_000:
+        return "$" + f"{value / 1_000_000:,.2f}M"
+    if compact and abs(value) >= 1000:
+        return "$" + f"{value / 1000:,.1f}K"
+    return "$" + f"{value:,.0f}"
+
+
+def render_overview() -> None:
+    section("01 / EXECUTIVE INTELLIGENCE", "Enterprise performance overview", "A synthetic operating dataset used to demonstrate integrated decision analytics.")
+    latest_revenue = float(REVENUE["revenue"].iloc[-1])
+    columns = st.columns(5)
+    columns[0].metric("Customer records", f"{len(DATA):,}")
+    columns[1].metric("Average monthly spend", money(DATA["monthly_spend"].mean()))
+    columns[2].metric("Average 12-month profit", money(DATA["profit_12m"].mean()))
+    columns[3].metric("Observed churn rate", f"{DATA['churn'].mean():.1%}")
+    columns[4].metric("Latest monthly revenue", money(latest_revenue, compact=True))
+
+    left, right = st.columns([1.5, 1])
+    with left:
+        chart = px.line(REVENUE, x="date", y="revenue", title="Monthly revenue trajectory")
+        chart.update_traces(line={"color": PALETTE["teal"], "width": 3})
+        chart.update_layout(template="plotly_white", height=360, yaxis_title="Revenue ($)", xaxis_title=None)
+        st.plotly_chart(chart, use_container_width=True)
+    with right:
+        churn = DATA["churn"].value_counts().rename(index={0: "Retained", 1: "Churned"}).reset_index()
+        churn.columns = ["Customer outcome", "Customers"]
+        chart = px.pie(
+            churn,
+            names="Customer outcome",
+            values="Customers",
+            hole=0.62,
+            title="Customer outcome mix",
+            color="Customer outcome",
+            color_discrete_map={"Retained": PALETTE["teal"], "Churned": PALETTE["gold"]},
+        )
+        chart.update_layout(template="plotly_white", height=360, legend_title=None)
+        st.plotly_chart(chart, use_container_width=True)
+
+    st.markdown("### Decision signals")
+    signal_left, signal_right = st.columns(2)
+    with signal_left:
+        high_risk = DATA.loc[DATA["churn"] == 1, "support_tickets"].mean()
+        low_risk = DATA.loc[DATA["churn"] == 0, "support_tickets"].mean()
+        st.info(
+            f"Churned customers averaged {high_risk:.2f} support tickets, compared with "
+            f"{low_risk:.2f} among retained customers. This is an association, not a causal effect."
+        )
+    with signal_right:
+        treatment = DATA.groupby("campaign_treatment")["profit_12m"].mean()
+        st.info(
+            f"Observed mean profit was {money(treatment.loc[1])} for treated customers and "
+            f"{money(treatment.loc[0])} for controls. Adjusted causal analysis is available separately."
+        )
+    st.caption("All records and outcomes shown here are synthetic and generated with a fixed seed.")
+
+
+def render_predictive() -> None:
+    section("02 / PREDICTIVE INTELLIGENCE", "Customer churn risk modelling", "Train a reproducible classifier and inspect holdout performance and permutation-based feature importance.")
+    st.markdown('<div class="notice">The model estimates predictive risk, not the effect of intervening on a customer. The test partition is held out from model fitting.</div>', unsafe_allow_html=True)
+    if st.button("Run churn model evaluation", type="primary", use_container_width=False):
+        with st.spinner("Training random forest and calculating holdout diagnostics..."):
+            st.session_state["prediction_result"] = evaluate_churn_model(DATA)
+    result = st.session_state.get("prediction_result")
+    if not result:
+        st.info("Run the model to display evaluation metrics.")
+        return
+
+    metrics = result["metrics"]
+    cols = st.columns(5)
+    cols[0].metric("ROC-AUC", f"{metrics['roc_auc']:.3f}")
+    cols[1].metric("PR-AUC", f"{metrics['average_precision']:.3f}")
+    cols[2].metric("F1 score", f"{metrics['f1']:.3f}")
+    cols[3].metric("Recall", f"{metrics['recall']:.3f}")
+    cols[4].metric("Brier score", f"{metrics['brier_score']:.3f}")
+
+    left, right = st.columns([1.1, 1.2])
+    with left:
+        matrix = pd.DataFrame(
+            result["confusion_matrix"],
+            index=["Actual retained", "Actual churned"],
+            columns=["Predicted retained", "Predicted churned"],
+        )
+        st.markdown("### Confusion matrix")
+        st.dataframe(matrix, use_container_width=True)
+        st.caption(f"Holdout rows: {metrics['test_rows']:,} · Threshold: 0.50")
+    with right:
+        st.markdown("### Permutation importance")
+        chart = px.bar(
+            result["feature_importance"].sort_values("importance_mean"),
+            x="importance_mean",
+            y="feature",
+            orientation="h",
+            error_x="importance_std",
+        )
+        chart.update_traces(marker_color=PALETTE["teal"])
+        chart.update_layout(template="plotly_white", height=330, xaxis_title="ROC-AUC decrease", yaxis_title=None)
+        st.plotly_chart(chart, use_container_width=True)
+
+    st.download_button(
+        "Download holdout predictions (CSV)",
+        result["predictions"].to_csv(index=True).encode("utf-8"),
+        file_name="orion_churn_holdout_predictions.csv",
+        mime="text/csv",
+    )
+
+
+def render_causal() -> None:
+    section("03 / CAUSAL INTELLIGENCE", "Campaign treatment-effect analysis", "Estimate the average treatment effect with cross-fitted AIPW and inspect overlap and covariate balance.")
+    st.markdown('<div class="notice">Interpretation assumes measured pre-treatment confounders are sufficient, treatment overlap is adequate, and treatment/outcome definitions are consistent. The synthetic data are observational by construction.</div>', unsafe_allow_html=True)
+    if st.button("Estimate adjusted treatment effect", type="primary"):
+        with st.spinner("Cross-fitting propensity and outcome models..."):
+            st.session_state["causal_result"] = estimate_treatment_effect(DATA)
+    result = st.session_state.get("causal_result")
+    if not result:
+        st.info("Run the causal estimator to display the adjusted treatment effect.")
+        return
+
+    a, b, c, d = st.columns(4)
+    a.metric("AIPW estimate", money(result["estimate"]))
+    b.metric("95% interval", f"{money(result['ci_lower'])} to {money(result['ci_upper'])}")
+    c.metric("Naive difference", money(result["naive_difference"]))
+    d.metric("Maximum SMD after IPW", f"{result['max_abs_smd_after_ipw']:.3f}")
+
+    balance = pd.DataFrame(
+        {
+            "Covariate": list(result["smd_before"]),
+            "Before weighting": list(result["smd_before"].values()),
+            "After IPW": [result["smd_after_ipw"][name] for name in result["smd_before"]],
+        }
+    ).melt(id_vars="Covariate", var_name="Adjustment", value_name="Absolute SMD")
+    chart = px.bar(
+        balance,
+        x="Covariate",
+        y="Absolute SMD",
+        color="Adjustment",
+        barmode="group",
+        color_discrete_map={"Before weighting": PALETTE["gold"], "After IPW": PALETTE["teal"]},
+        title="Covariate balance before and after inverse-probability weighting",
+    )
+    chart.add_hline(y=0.1, line_dash="dash", line_color=PALETTE["red"], annotation_text="0.10 reference")
+    chart.update_layout(template="plotly_white", height=390)
+    st.plotly_chart(chart, use_container_width=True)
+    st.caption(
+        f"Sample: {result['sample_size']:,} · Treated: {result['treated_count']:,} · "
+        f"Control: {result['control_count']:,} · Propensity clipping: {result['share_clipped']:.1%}"
+    )
+
+
+def render_forecasting() -> None:
+    section("04 / FORECASTING", "Revenue outlook", "Fit a lag-based ridge forecasting model, validate against the last 12 observed months, and inspect forecast uncertainty bands.")
+    horizon = st.slider("Forecast horizon (months)", 3, 24, 12)
+    if st.button("Generate revenue forecast", type="primary"):
+        with st.spinner("Running chronological validation and forecasting..."):
+            st.session_state["forecast_result"] = forecast_revenue(REVENUE, horizon=horizon)
+    result = st.session_state.get("forecast_result")
+    if not result:
+        st.info("Generate a forecast to view the projection and validation metrics.")
+        return
+
+    m = result["metrics"]
+    cols = st.columns(4)
+    cols[0].metric("Holdout MAE", money(m["holdout_mae"]))
+    cols[1].metric("Holdout RMSE", money(m["holdout_rmse"]))
+    cols[2].metric("Holdout MAPE", f"{m['holdout_mape_percent']:.1f}%")
+    cols[3].metric("Seasonal-naive MAE", money(m["seasonal_naive_mae"]))
+
+    history = result["history"].tail(30)
+    forecast = result["forecast"]
+    chart = go.Figure()
+    chart.add_trace(go.Scatter(x=history["date"], y=history["revenue"], name="Observed", line={"color": PALETTE["navy"], "width": 2.5}))
+    chart.add_trace(go.Scatter(x=forecast["date"], y=forecast["upper"], mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
+    chart.add_trace(go.Scatter(x=forecast["date"], y=forecast["lower"], mode="lines", line={"width": 0}, fill="tonexty", fillcolor="rgba(13,148,136,0.16)", name="Approx. prediction band"))
+    chart.add_trace(go.Scatter(x=forecast["date"], y=forecast["forecast"], name="Forecast", line={"color": PALETTE["teal"], "width": 3, "dash": "dash"}))
+    chart.update_layout(template="plotly_white", title="Observed revenue and forward projection", height=430, yaxis_title="Revenue ($)")
+    st.plotly_chart(chart, use_container_width=True)
+    st.dataframe(forecast, use_container_width=True, hide_index=True)
+    st.caption("Prediction bands are approximate residual-based intervals and are not calibrated guarantees.")
+
+
+def render_bayesian() -> None:
+    section("05 / BAYESIAN LAB", "Conversion experiment analysis", "Compare two conversion rates using independent Beta-Binomial posteriors and quantify the probability that variant B performs better.")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("### Control · A")
+        trials_a = st.number_input("A trials", min_value=100, max_value=1_000_000, value=5000, step=100, key="trials_a")
+        conversions_a = st.number_input("A conversions", min_value=0, max_value=1_000_000, value=510, step=10, key="conv_a")
+    with right:
+        st.markdown("### Variant · B")
+        trials_b = st.number_input("B trials", min_value=100, max_value=1_000_000, value=5000, step=100, key="trials_b")
+        conversions_b = st.number_input("B conversions", min_value=0, max_value=1_000_000, value=565, step=10, key="conv_b")
+    if conversions_a > trials_a or conversions_b > trials_b:
+        st.error("Conversions cannot exceed trials.")
+        return
+    result = compare_conversion_rates(int(conversions_a), int(trials_a), int(conversions_b), int(trials_b))
+    a, b, c = st.columns(3)
+    a.metric("Posterior conversion · A", f"{result['posterior_mean_a']:.2%}")
+    b.metric("Posterior conversion · B", f"{result['posterior_mean_b']:.2%}")
+    c.metric("Probability B is better", f"{result['probability_b_better']:.1%}")
+    st.metric("Posterior relative lift", f"{result['relative_lift_percent']:+.2f}%")
+    st.write(
+        f"Posterior difference (B − A): {result['posterior_difference']:+.3%}; "
+        f"95% credible interval: [{result['difference_ci_lower']:+.3%}, "
+        f"{result['difference_ci_upper']:+.3%}]."
+    )
+    st.caption("Default prior: independent Beta(1, 1) distributions. Results depend on prior and experiment design.")
+
+
+def render_scenarios() -> None:
+    section("06 / SCENARIO STUDIO", "Monte Carlo operating scenarios", "Stress-test revenue and operating profit under uncertainty in growth, marketing lift, gross margin and cost inflation.")
+    with st.form("scenario_form"):
+        left, middle, right = st.columns(3)
+        with left:
+            revenue = st.number_input("Starting monthly revenue ($)", min_value=10_000, max_value=10_000_000, value=250_000, step=10_000)
+            margin = st.slider("Gross margin", 0.05, 0.85, 0.34, 0.01)
+        with middle:
+            fixed_cost = st.number_input("Fixed monthly cost ($)", min_value=0, max_value=10_000_000, value=120_000, step=5_000)
+            growth = st.slider("Expected monthly growth", -0.05, 0.08, 0.012, 0.001, format="%.3f")
+        with right:
+            marketing = st.slider("Marketing lift", -0.02, 0.04, 0.003, 0.001, format="%.3f")
+            months = st.slider("Simulation horizon", 3, 36, 12)
+        submitted = st.form_submit_button("Run 5,000 Monte Carlo simulations", type="primary")
+    if submitted:
+        with st.spinner("Simulating revenue and profit distributions..."):
+            result = simulate_scenario(
+                base_monthly_revenue=revenue,
+                gross_margin=margin,
+                fixed_monthly_cost=fixed_cost,
+                monthly_growth_rate=growth,
+                marketing_lift=marketing,
+                months=months,
+                simulations=5000,
+            )
+            st.session_state["scenario_result"] = result
+            STORE.save_run("scenario", f"{months}-month Monte Carlo scenario", {"assumptions": result["assumptions"], "totals": result["totals"]})
+    result = st.session_state.get("scenario_result")
+    if not result:
+        st.info("Configure the assumptions and run a scenario.")
+        return
+    totals = result["totals"]
+    a, b, c = st.columns(3)
+    a.metric("Median cumulative revenue", money(totals["revenue_median"], compact=True))
+    b.metric("Median cumulative operating profit", money(totals["profit_median"], compact=True))
+    c.metric("Probability of positive cumulative profit", f"{totals['probability_positive_profit']:.1%}")
+    summary = result["summary"]
+    chart = go.Figure()
+    chart.add_trace(go.Scatter(x=summary["month"], y=summary["revenue_p90"], mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"))
+    chart.add_trace(go.Scatter(x=summary["month"], y=summary["revenue_p10"], mode="lines", line={"width": 0}, fill="tonexty", fillcolor="rgba(13,148,136,0.16)", name="80% simulation range"))
+    chart.add_trace(go.Scatter(x=summary["month"], y=summary["revenue_median"], name="Median revenue", line={"color": PALETTE["teal"], "width": 3}))
+    chart.update_layout(template="plotly_white", title="Monthly revenue simulation distribution", height=380, xaxis_title="Month", yaxis_title="Revenue ($)")
+    st.plotly_chart(chart, use_container_width=True)
+    st.dataframe(summary, use_container_width=True, hide_index=True)
+    st.download_button("Download scenario summary (CSV)", summary.to_csv(index=False).encode("utf-8"), "orion_scenario_summary.csv", "text/csv")
+
+
+def render_optimisation() -> None:
+    section("07 / OPTIMISATION ENGINE", "Constrained resource allocation", "Allocate a fixed budget to channels to maximise expected incremental contribution subject to minimum and maximum channel shares.")
+    budget = st.number_input("Available budget ($)", min_value=10_000, max_value=100_000_000, value=500_000, step=25_000)
+    if st.button("Optimise allocation", type="primary"):
+        with st.spinner("Solving constrained linear programme..."):
+            result = optimise_budget(float(budget))
+            st.session_state["optimisation_result"] = result
+            STORE.save_run(
+                "optimisation",
+                f"Budget allocation {money(budget)}",
+                {
+                    "budget": result["budget"],
+                    "allocated": result["allocated"],
+                    "expected_contribution": result["expected_contribution"],
+                    "allocation": result["allocation"].to_dict(orient="records"),
+                },
+            )
+    result = st.session_state.get("optimisation_result")
+    if not result:
+        st.info("Set the available budget and run the optimiser.")
+        return
+    a, b, c = st.columns(3)
+    a.metric("Allocated budget", money(result["allocated"], compact=True))
+    b.metric("Expected contribution", money(result["expected_contribution"], compact=True))
+    c.metric("Expected net contribution", money(result["expected_net_contribution"], compact=True))
+    chart = px.bar(result["allocation"], x="channel", y="allocation", color="channel", title="Recommended budget allocation")
+    chart.update_layout(template="plotly_white", height=380, showlegend=False, yaxis_title="Allocation ($)", xaxis_title=None)
+    st.plotly_chart(chart, use_container_width=True)
+    st.dataframe(result["allocation"], use_container_width=True, hide_index=True)
+    st.caption(f"Solver: {result['solver']} · {result['solver_status']}")
+
+
+def render_archive() -> None:
+    section("08 / DECISION ARCHIVE", "Saved decision runs", "Review scenario simulations and optimisation runs saved to the local SQLite archive.")
+    records = STORE.list_runs(limit=100)
+    if not records:
+        st.info("No saved decision runs yet. Run a scenario or optimisation first.")
+        return
+    st.dataframe(pd.DataFrame(records), use_container_width=True, hide_index=True)
+    selected = st.selectbox("Select a run identifier", [record["run_id"] for record in records])
+    if st.button("View selected run"):
+        st.json(STORE.get_run(selected))
+
+
+with st.sidebar:
+    st.markdown("## ◈ ORION AI")
+    st.caption("ENTERPRISE DECISION INTELLIGENCE")
+    st.divider()
+    page = st.radio(
+        "Workspace",
+        [
+            "Executive Overview",
+            "Predictive Intelligence",
+            "Causal Intelligence",
+            "Forecasting",
+            "Bayesian Lab",
+            "Scenario Studio",
+            "Optimisation Engine",
+            "Decision Archive",
+        ],
+        label_visibility="collapsed",
+    )
+    st.divider()
+    st.caption("PLATFORM STATUS")
+    st.markdown("**Data:** synthetic · seeded")
+    st.markdown("**Analytics:** local execution")
+    st.markdown("**Persistence:** SQLite")
+    st.caption("No paid API key required.")
+
+st.markdown(
+    """
+    <section class="hero">
+      <div class="eyebrow">ENTERPRISE DECISION INTELLIGENCE · CAUSAL ANALYTICS</div>
+      <h1>ORION AI</h1>
+      <p>Turn operating data into defensible decisions through predictive modelling, treatment-effect
+      estimation, Bayesian uncertainty, scenario simulation and constrained optimisation.</p>
+      <div class="chips"><span>Predictive intelligence</span><span>Causal inference</span><span>Bayesian analytics</span>
+      <span>Monte Carlo simulation</span><span>Resource optimisation</span></div>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
+
+PAGES = {
+    "Executive Overview": render_overview,
+    "Predictive Intelligence": render_predictive,
+    "Causal Intelligence": render_causal,
+    "Forecasting": render_forecasting,
+    "Bayesian Lab": render_bayesian,
+    "Scenario Studio": render_scenarios,
+    "Optimisation Engine": render_optimisation,
+    "Decision Archive": render_archive,
+}
+PAGES[page]()
+
+st.markdown(
+    '<div class="footer"><strong>ORION AI</strong> · Enterprise Decision Intelligence · v1.0.0<br>'
+    "Reproducible analytics · Explicit uncertainty · Human-led decisions</div>",
+    unsafe_allow_html=True,
+)

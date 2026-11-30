@@ -1,0 +1,121 @@
+# ORION AI
+### Enterprise Decision Intelligence & Causal Analytics Platform
+
+ORION AI is an integrated decision-support workbench combining predictive modelling, treatment-effect estimation, probabilistic forecasting, Bayesian experimentation, Monte Carlo scenario analysis and constrained resource allocation.
+
+It is designed as a reproducible engineering demonstrator: the included enterprise data are synthetic, simulation ground truth is documented, and analytical outputs are presented with uncertainty and interpretation boundaries.
+
+<p>
+  <a href="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions"><img src="https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"></a>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11 or newer">
+  <img src="https://img.shields.io/badge/License-MIT-16877F?style=for-the-badge" alt="MIT licence">
+</p>
+
+## Platform modules
+
+| Module | Capability |
+|---|---|
+| Executive Intelligence | Enterprise KPIs, operating signals and decision context |
+| Predictive Intelligence | Churn-risk classification, model evaluation and feature importance |
+| Causal Intelligence | Cross-fitted augmented inverse-probability weighting (AIPW), confidence intervals and covariate balance |
+| Forecasting | Lag-based revenue forecasting, temporal holdout evaluation and prediction bands |
+| Bayesian Lab | Beta-binomial conversion comparison and posterior probability of improvement |
+| Scenario Studio | Monte Carlo revenue and operating-profit simulation |
+| Optimisation Engine | Linear-programming resource allocation under budget and channel constraints |
+| Decision Archive | SQLite persistence for scenario and optimisation runs |
+
+## Technology
+
+Python · NumPy · Pandas · SciPy · scikit-learn · Streamlit · Plotly · FastAPI · Pydantic · SQLite · Pytest · Ruff · Docker · GitHub Actions
+
+The core platform does not require a paid API or hosted model. Optional advanced libraries are declared as extras rather than mandatory dependencies.
+
+## Architecture
+
+- **Data layer:** deterministic synthetic enterprise customer records and monthly revenue observations.
+- **Analytics layer:** isolated modules for prediction, causal estimation, forecasting, Bayesian analysis, simulation and optimisation.
+- **Application layer:** Streamlit analytical workspace with session-backed results.
+- **Service layer:** FastAPI endpoints exposing the same analytical engines.
+- **Persistence layer:** SQLite decision-run archive.
+- **Quality layer:** unit and integration tests across Python 3.11, 3.12 and 3.13.
+
+See the System Architecture and Methodology documents in the docs directory.
+
+## Quick start
+
+Requires Python 3.11 or newer.
+
+### Windows PowerShell
+
+    python -m venv .venv
+    .venv\Scripts\Activate.ps1
+    python -m pip install -r requirements-dev.txt
+    streamlit run app.py
+
+### macOS and Linux
+
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements-dev.txt
+    streamlit run app.py
+
+The app uses deterministic synthetic data and runs locally without API keys.
+
+## Run the API
+
+    uvicorn orion.api:app --host 127.0.0.1 --port 8000
+
+Interactive API documentation is available at http://127.0.0.1:8000/docs.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | /health | Service health |
+| GET | /overview | Executive KPIs |
+| GET | /predictive | Churn model metrics and feature importance |
+| GET | /causal | AIPW treatment-effect estimate |
+| GET | /forecast | Revenue forecast and holdout metrics |
+| POST | /scenario | Monte Carlo scenario simulation |
+| POST | /optimise | Constrained resource allocation |
+| GET | /runs | Recent saved decision runs |
+| GET | /runs/{run_id} | Retrieve one saved run |
+
+## Run quality checks
+
+    python -m pytest -q
+    ruff check .
+
+GitHub Actions runs tests and lint checks on Python 3.11, 3.12 and 3.13.
+
+## Reproducibility and evaluation
+
+The synthetic generator uses explicit random seeds. It stores the known average treatment effect as dataset metadata for simulation validation; this value is not included as a model feature. Predictive modelling uses a stratified holdout, forecasting uses a chronological holdout, causal estimation uses cross-fitting, and scenario analysis uses seeded Monte Carlo draws.
+
+The model metrics and simulation outputs are diagnostics for this synthetic demonstrator. They are not evidence of production performance or guaranteed business outcomes. See the Evaluation Protocol.
+
+## Responsible use
+
+- All generated enterprise records are synthetic and do not describe real customers or organisations.
+- Predictive probabilities are not causal explanations.
+- AIPW estimates depend on measured confounders, overlap, model specification and identification assumptions.
+- Forecast intervals are approximate residual-based bands, not calibrated guarantees.
+- Bayesian results depend on the chosen prior and experiment design.
+- Scenario results depend on user-specified assumptions and simulation distributions.
+- Optimisation results are only as credible as the supplied returns, constraints and objective.
+- Human review is required before operational, financial or high-impact decisions.
+
+See Responsible Use in the docs directory.
+
+## Optional extensions
+
+Install optional packages only when experimenting with their additional methods:
+
+- pip install -e ".[causal]" for DoWhy-based causal graph extensions.
+- pip install -e ".[bayesian]" for PyMC probabilistic models.
+- pip install -e ".[explainability]" for SHAP explanations.
+- pip install -e ".[optimisation]" for OR-Tools optimisation extensions.
+
+The core implementation remains functional without these extras.
+
+## Licence
+
+MIT. See LICENSE.

@@ -1,0 +1,58 @@
+# ORION AI REST API
+
+Local base URL: http://127.0.0.1:8000
+
+## GET /health
+
+Returns service status and version.
+
+## GET /overview
+
+Returns record count, average spend, average 12-month profit, churn rate, campaign assignment rate and latest monthly revenue.
+
+## GET /predictive
+
+Runs the churn classifier and returns holdout metrics, permutation importance and confusion matrix.
+
+## GET /causal
+
+Runs the cross-fitted AIPW estimator and returns the ATE, bootstrap interval, naive difference, propensity diagnostics and covariate balance.
+
+## GET /forecast?horizon=12
+
+Returns a forward revenue forecast and chronological holdout metrics. Horizon must be between 1 and 24.
+
+## POST /scenario
+
+Example request:
+
+    {
+      "base_monthly_revenue": 250000,
+      "gross_margin": 0.34,
+      "fixed_monthly_cost": 120000,
+      "monthly_growth_rate": 0.012,
+      "marketing_lift": 0.003,
+      "months": 12,
+      "simulations": 5000,
+      "seed": 42
+    }
+
+Returns monthly quantiles, cumulative totals and a saved run identifier.
+
+## POST /optimise
+
+Example request:
+
+    {"budget": 500000}
+
+Returns channel allocations, expected contribution and a saved run identifier.
+
+## GET /runs
+
+Lists recent scenario and optimisation runs.
+
+## GET /runs/{run_id}
+
+Returns the saved decision-run payload or HTTP 404.
+
+The reference API has no authentication and should not be exposed publicly without appropriate access controls.
