@@ -4,8 +4,8 @@ import copy
 
 import pandas as pd
 import plotly.express as px
-import plotly.io as pio
 import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 
 from orion.bayesian import compare_conversion_rates
@@ -16,7 +16,6 @@ from orion.optimisation import optimise_budget
 from orion.predictive import evaluate_churn_model
 from orion.scenarios import simulate_scenario
 from orion.storage import DecisionStore
-
 
 # Branded Plotly template used by all analytical charts.
 _modern_template = copy.deepcopy(pio.templates["plotly_white"])
