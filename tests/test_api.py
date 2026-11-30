@@ -32,3 +32,33 @@ def test_api_rejects_invalid_scenario_inputs():
     client = TestClient(api_module.app)
     response = client.post("/scenario", json={"gross_margin": 1.5})
     assert response.status_code == 422
+
+
+
+def test_bayesian_endpoint_returns_posterior_comparison():
+    response = TestClient(api_module.app).post(
+        "/bayesian",
+        json={
+            "conversions_a": 510,
+            "trials_a": 5000,
+            "conversions_b": 565,
+            "trials_b": 5000,
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert 0 <= body["probability_b_better"] <= 1
+    assert body["difference_ci_lower"] < body["difference_ci_upper"]
+
+
+def test_bayesian_endpoint_rejects_invalid_conversion_counts():
+    response = TestClient(api_module.app).post(
+        "/bayesian",
+        json={
+            "conversions_a": 600,
+            "trials_a": 500,
+            "conversions_b": 50,
+            "trials_b": 500,
+        },
+    )
+    assert response.status_code == 422
