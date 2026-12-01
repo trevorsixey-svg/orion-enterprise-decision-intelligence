@@ -526,7 +526,7 @@ def render_data_workbench() -> None:
         "Inspect a customer cohort, review data quality, compare predictive models and run causal analysis when the required fields are available.",
     )
     st.markdown(
-        '<div class="notice">Uploads are processed in this Streamlit session only and are not saved to the project database. Use synthetic or authorised non-sensitive data only. Required fields are validated; no missing values are silently imputed and no outliers are automatically removed.</div>',
+        '<div class="notice">Uploads stay in the current session unless you explicitly save them to the local SQLite dataset library. The reference database is not encrypted; use synthetic or authorised non-sensitive data only. Required fields are validated; no missing values are silently imputed and no outliers are automatically removed.</div>',
         unsafe_allow_html=True,
     )
 
