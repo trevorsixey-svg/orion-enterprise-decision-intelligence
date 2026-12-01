@@ -95,3 +95,17 @@ The predictive upload schema requires age, tenure_months, monthly_spend, support
 - GET /runs/{run_id} — retrieve the full saved decision payload.
 
 The archive list is capped at 200 records per request. Search terms are truncated to 120 characters. Results are ordered newest first.
+
+
+## Dataset versioning and provenance endpoints
+
+- POST /datasets/upload — multipart upload; optional dataset_group_id and description fields append a new version to an existing collection.
+- GET /datasets — list saved versions.
+- GET /datasets/groups — list logical dataset collections with latest-version metadata and version counts.
+- GET /datasets/groups/{dataset_group_id}/versions — list immutable versions for a collection.
+- GET /datasets/groups/{dataset_group_id}/audit — list dataset create, version and deletion events.
+- GET /datasets/{dataset_id}/preview — preview a specific version.
+- GET /datasets/{dataset_id}/overview — quality profile for a specific version.
+- DELETE /datasets/{dataset_id} — delete a single version; the deletion event remains in the activity log.
+
+Content and schema fingerprints are SHA-256 digests. They identify exact stored content/schema representations; they are not a security control or proof of data correctness.
