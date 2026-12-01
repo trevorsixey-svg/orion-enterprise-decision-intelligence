@@ -72,7 +72,7 @@ export default function DecisionGovernance() {
     setError("");
     try {
       const [rows, counts, recentRuns] = await Promise.all([
-        apiRequest<GovernanceRecord[]>("governance?status=" + encodeURIComponent(filter) + "&limit=200"),
+        apiRequest<GovernanceRecord[]>("governance?status=all&limit=200"),
         apiRequest<Data>("governance/summary"),
         apiRequest<Data[]>("runs?limit=200")
       ]);
@@ -84,7 +84,7 @@ export default function DecisionGovernance() {
     } finally {
       setBusy(false);
     }
-  }, [filter]);
+  }, []);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -96,11 +96,13 @@ export default function DecisionGovernance() {
   const filteredRecords = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return records;
-    return records.filter((record) =>
-      [record.decision_title, record.owner, record.department, record.run_type, record.run_id]
-        .some((value) => String(value || "").toLowerCase().includes(term))
-    );
-  }, [records, search]);
+    return records.filter((record) => {
+      const matchesStatus = filter === "all" || record.status === filter;
+      const matchesSearch = [record.decision_title, record.owner, record.department, record.run_type, record.run_id]
+        .some((value) => String(value || "").toLowerCase().includes(term));
+      return matchesStatus && matchesSearch;
+    });
+  }, [records, filter, search]);
 
   async function createRecord() {
     if (!runId || !owner.trim() || !department.trim()) {
