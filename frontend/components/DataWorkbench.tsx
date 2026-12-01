@@ -12,7 +12,7 @@ function downloadCsv(filename: string, rows: Data[]) {
   const columns = Object.keys(rows[0]);
   const quote = (value: unknown) => {
     const text = value == null ? "" : String(value);
-    const safeText = /^[\\s]*[=+\\-@\\t\\r]/.test(text) ? "'" + text : text;
+    const safeText = /^[\s]*[=+\-@\t\r]/.test(text) ? "'" + text : text;
     return '"' + safeText.replace(/"/g, '""') + '"';
   };
   const csv = [columns.map(quote).join(","), ...rows.map((row) => columns.map((key) => quote(row[key])).join(","))].join("\n");
