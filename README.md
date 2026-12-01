@@ -38,6 +38,20 @@ Python · NumPy · Pandas · SciPy · scikit-learn · Streamlit · Plotly · Fas
 The core platform does not require a paid API or hosted model. Optional advanced libraries are declared as extras rather than mandatory dependencies.
 
 
+
+## Streamlit data workbench
+
+The main Streamlit application (app.py) now includes a **Data Workbench** workspace in the sidebar. It supports:
+
+- Built-in synthetic customer cohort or in-session CSV/XLSX upload.
+- Data-quality profile: class balance, missing values, duplicate IDs and IQR outlier flags.
+- Three-model churn benchmark: logistic regression, random forest and gradient boosting.
+- Holdout confusion matrix, permutation importance and customer-level risk export.
+- Cross-fitted AIPW treatment-effect analysis when the outcome and treatment columns are available.
+- Dataset preview and CSV export.
+
+Uploaded files are validated and held in the Streamlit session only; they are not persisted by this page. Use synthetic or authorised non-sensitive data. The workbench does not silently impute missing values or remove outliers.
+
 ## Premium SaaS frontend
 
 A dedicated Next.js application is available in **frontend/**. It provides a branded enterprise decision workspace while retaining the Python analytical engines as the calculation layer.
