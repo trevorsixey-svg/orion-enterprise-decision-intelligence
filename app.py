@@ -522,7 +522,50 @@ def render_archive() -> None:
     )
     records = STORE.list_runs(limit=200)
     if not records:
-        st.info("No saved decision runs yet. Run a scenario or optimisation first.")
+        st.markdown(
+            """
+            <div class="panel" style="padding:26px 24px;border:1px solid #dce6ee;border-radius:16px;background:linear-gradient(135deg,#ffffff,#f1f7f8)">
+              <div style="font-size:11px;letter-spacing:.16em;font-weight:800;color:#087b78">YOUR DECISION HISTORY STARTS HERE</div>
+              <h3 style="margin:10px 0 8px;color:#17243a;font-size:23px">No saved decisions yet</h3>
+              <p style="margin:0;color:#607286;line-height:1.7">Run a Monte Carlo scenario or optimise a resource allocation. ORION will save the assumptions and results here so you can review, compare and export them later.</p>
+              <div style="display:flex;flex-wrap:wrap;gap:9px;margin-top:17px">
+                <span style="padding:7px 10px;border-radius:20px;background:#e8f4f2;color:#176d69;font-size:11px">Searchable history</span>
+                <span style="padding:7px 10px;border-radius:20px;background:#e8f4f2;color:#176d69;font-size:11px">Scenario comparisons</span>
+                <span style="padding:7px 10px;border-radius:20px;background:#e8f4f2;color:#176d69;font-size:11px">Excel exports</span>
+                <span style="padding:7px 10px;border-radius:20px;background:#e8f4f2;color:#176d69;font-size:11px">Executive reports</span>
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown("#### Create your first archived decision")
+        st.caption("Choose a workflow below. When you complete a run, return here to inspect and export its saved results.")
+        empty_left, empty_right = st.columns(2)
+        with empty_left:
+            st.markdown("**Monte Carlo scenario**")
+            st.caption("Test revenue, margin, growth and cost assumptions across simulated outcomes.")
+            st.button(
+                "Open Scenario Studio",
+                type="primary",
+                use_container_width=True,
+                key="orion_archive_empty_scenario",
+                on_click=lambda: st.session_state.update({"orion_workspace_page": "Scenario Studio"}),
+            )
+        with empty_right:
+            st.markdown("**Resource optimisation**")
+            st.caption("Allocate a budget under explicit channel constraints and save the resulting decision.")
+            st.button(
+                "Open Optimisation Engine",
+                use_container_width=True,
+                key="orion_archive_empty_optimisation",
+                on_click=lambda: st.session_state.update({"orion_workspace_page": "Optimisation Engine"}),
+            )
+        st.divider()
+        empty_metrics = st.columns(3)
+        empty_metrics[0].metric("Archived decisions", "0")
+        empty_metrics[1].metric("Scenario comparisons", "0")
+        empty_metrics[2].metric("Optimisation runs", "0")
+        st.info("The archive is empty because no scenario or optimisation has been saved in this application's current SQLite database. No sample or fabricated decision records have been inserted.")
         return
 
     all_types = sorted({str(record["run_type"]) for record in records})
@@ -1140,6 +1183,7 @@ with st.sidebar:
             "Decision Archive",
         ],
         label_visibility="collapsed",
+        key="orion_workspace_page",
     )
     st.divider()
     st.caption("PLATFORM STATUS")
