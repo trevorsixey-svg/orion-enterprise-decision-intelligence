@@ -1,10 +1,10 @@
 """ORION AI Streamlit decision intelligence workbench."""
 
-import json
 import copy
+import json
+from pathlib import Path
 
 import pandas as pd
-from pathlib import Path
 import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
@@ -822,7 +822,7 @@ def render_data_workbench() -> None:
                     description=version_description,
                     source_type=Path(dataset_name).suffix.lower().lstrip(".") or "upload",
                 )
-                st.session_state["orion_saved_upload_signature"] = signature
+                st.session_state["orion_saved_upload_signature"] = str(pd.util.hash_pandas_object(data, index=True).sum())
                 st.session_state["orion_saved_upload_id"] = saved_metadata["dataset_id"]
                 st.success(
                     f"Saved {saved_metadata['filename']} as version "
