@@ -37,7 +37,7 @@ Deploy the Python service separately and expose its FastAPI base URL over HTTPS.
 
 ## Workspaces
 
-Executive overview, predictive churn, AIPW causal analysis, revenue forecasting, Bayesian experiment comparison, Monte Carlo scenarios, constrained allocation and the decision archive.
+Executive overview with customer cohort analytics, predictive churn, AIPW causal analysis, revenue forecasting, Bayesian experiment comparison, Monte Carlo scenarios, constrained allocation, decision archive and decision governance.
 
 ## Data and governance
 
@@ -54,3 +54,14 @@ The Decision Archive supports client-side title/ID search, run-type filters, CSV
 The Next.js Data Workbench surfaces the backend's versioned dataset collections, immutable version history, SHA-256 content and schema fingerprints, version descriptions and dataset activity events. Users can append a validated upload to an existing collection, inspect prior versions, load an earlier version for analysis, compare schema fingerprints and review retained audit events.
 
 Fingerprint values identify stored content and schema representations. They are not access controls or proof of data correctness. Dataset uploads remain disabled by default on public deployments; enable them only in a trusted, access-controlled environment.
+
+
+## Executive reporting
+
+The Data Workbench can generate downloadable HTML and Excel executive reports for a selected dataset. Reports include headline metrics, data-quality diagnostics, three-model benchmark results, feature importance and AIPW diagnostics when the dataset contains the required causal fields. Raw customer rows are excluded.
+
+The Decision Archive can export selected saved runs to an HTML report or a multi-sheet Excel workbook covering the decision register, scenario comparisons and optimisation allocations.
+
+## Decision governance
+
+The Decision Governance workspace supports registering saved decisions, assigning owners and departments, submitting decisions for review, recording approval or rejection notes and inspecting audit events. This is a demonstration workflow: actor names are self-reported and are not authenticated identities. Do not use it as a production authorisation control.
