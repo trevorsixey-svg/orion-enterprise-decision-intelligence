@@ -72,6 +72,11 @@ export default function OrionWorkspace() {
   const [scenarioResult, setScenarioResult] = useState<RecordData | null>(null);
   const [optimisation, setOptimisation] = useState<RecordData | null>(null);
   const [runs, setRuns] = useState<RecordData[]>([]);
+  const [archiveSearch, setArchiveSearch] = useState("");
+  const [archiveType, setArchiveType] = useState("All");
+  const [selectedRunIds, setSelectedRunIds] = useState<string[]>([]);
+  const [archiveDetails, setArchiveDetails] = useState<RecordData[]>([]);
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -98,7 +103,7 @@ export default function OrionWorkspace() {
   }, []);
 
   const loadRuns = useCallback(async () => {
-    try { setRuns(await apiRequest<RecordData[]>("runs?limit=40")); }
+    try { setRuns(await apiRequest<RecordData[]>("runs?limit=200")); }
     catch { setRuns([]); }
   }, []);
 
@@ -117,6 +122,31 @@ export default function OrionWorkspace() {
     }
     if (view === "Decision Archive") void loadRuns();
   }, [mode, view, predictive, causal, forecast, loadRuns]);
+
+  const filteredRuns = useMemo(() => runs.filter((run) => {
+    const matchesType = archiveType === "All" || run.run_type === archiveType;
+    const term = archiveSearch.trim().toLowerCase();
+    const matchesSearch = !term || String(run.title).toLowerCase().includes(term) || String(run.run_id).toLowerCase().includes(term);
+    return matchesType && matchesSearch;
+  }), [runs, archiveType, archiveSearch]);
+
+  const archiveScenarioRows = useMemo(() => archiveDetails.flatMap((record) => {
+    const payload = record.payload || {};
+    const variants = record.run_type === "scenario"
+      ? [{ name: record.title, assumptions: payload.assumptions || {}, totals: payload.totals || {} }]
+      : record.run_type === "scenario_comparison" ? (payload.scenarios || []) : [];
+    return variants.map((variant: RecordData) => ({
+      run_id: record.run_id,
+      scenario: variant.name,
+      months: variant.assumptions?.months,
+      simulations: variant.assumptions?.simulations,
+      median_revenue: variant.totals?.revenue_median,
+      median_profit: variant.totals?.profit_median,
+      p10_profit: variant.totals?.profit_p10,
+      p90_profit: variant.totals?.profit_p90,
+      probability_positive_profit: variant.totals?.probability_positive_profit
+    }));
+  }), [archiveDetails]);
 
   const chartData = useMemo(() => {
     if (!forecast?.validation || !forecast?.forecast) return previewTrend;
@@ -138,6 +168,37 @@ export default function OrionWorkspace() {
     try { done(await task()); setNotice(success); }
     catch (e) { setError(e instanceof Error ? e.message : "The request could not be completed."); }
     finally { setBusy(false); }
+  }
+
+  async function loadSelectedArchiveRuns() {
+    if (!selectedRunIds.length) return;
+    setArchiveBusy(true); setError(""); setNotice("");
+    try {
+      const details = await Promise.all(selectedRunIds.map((id) => apiRequest<RecordData>("runs/" + encodeURIComponent(id))));
+      setArchiveDetails(details);
+      setNotice("Selected decision records loaded for inspection and comparison.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to load the selected archive records.");
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
+
+  function downloadArchiveCsv() {
+    const columns = ["run_id", "run_type", "title", "created_at"];
+    const quote = (value: unknown) => {
+      const text = value == null ? "" : String(value);
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const csv = [columns.join(","), ...filteredRuns.map((run) => columns.map((key) => quote(run[key])).join(","))].join("\\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "orion_decision_archive.csv";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   }
 
   const refresh = async () => {
@@ -267,10 +328,36 @@ export default function OrionWorkspace() {
             {view === "Optimisation" && <OptimisationStudio/>}
 
             {view === "Decision Archive" && <>
-              <Heading kicker="08 / GOVERNANCE & AUDIT" title="Decision archive" copy="A durable record of scenario simulations and optimisation runs executed through the ORION API." action={<button className="ghost-button" onClick={() => void loadRuns()}><RefreshCw size={12}/>Refresh archive</button>}/>
-              <div className="panel"><div className="panel-head"><div><div className="panel-title">Saved decision runs</div><div className="panel-subtitle">Most recent 40 records · SQLite persistence</div></div><span className="panel-badge">{runs.length} RECORDS</span></div>
-                {runs.length ? <table className="data-table"><thead><tr><th>RUN ID</th><th>TYPE</th><th>TITLE</th><th>CREATED</th></tr></thead><tbody>{runs.map((run) => <tr key={run.run_id}><td style={{ fontFamily: "monospace", fontSize: 9 }}>{String(run.run_id).slice(0, 13)}…</td><td><span className="badge green">{run.run_type}</span></td><td>{run.title}</td><td>{new Date(run.created_at).toLocaleString()}</td></tr>)}</tbody></table> : <div className="empty-state">No saved runs are available. Run a scenario or optimisation to create an archive record. The API must be connected.</div>}
+              <Heading kicker="08 / GOVERNANCE & AUDIT" title="Decision archive" copy="Search, inspect, compare and export historical scenarios, optimisation decisions and analytical runs." action={<><button className="ghost-button" onClick={downloadArchiveCsv}><Database size={12}/>Export CSV</button><button className="ghost-button" onClick={() => { setArchiveDetails([]); void loadRuns(); }}><RefreshCw size={12}/>Refresh archive</button></>}/>
+              <div className="metric-grid">
+                <Metric label="Archived decisions" value={String(runs.length)} note="Latest 200 records" icon={Database}/>
+                <Metric label="Matching records" value={String(filteredRuns.length)} note="Current filters" icon={Search}/>
+                <Metric label="Scenario runs" value={String(filteredRuns.filter((run) => run.run_type === "scenario" || run.run_type === "scenario_comparison").length)} note="Simulation history" icon={FlaskConical}/>
+                <Metric label="Optimisation runs" value={String(filteredRuns.filter((run) => run.run_type === "optimisation").length)} note="Allocation history" icon={Target}/>
               </div>
+              <div className="panel" style={{ marginTop: 13 }}>
+                <div className="panel-head"><div><div className="panel-title">Decision register</div><div className="panel-subtitle">Filter by run title, identifier or analytical workflow</div></div><span className="panel-badge">{filteredRuns.length} MATCHING</span></div>
+                <div className="form-grid">
+                  <div><label className="form-label">SEARCH DECISIONS</label><input className="input" value={archiveSearch} onChange={(e) => setArchiveSearch(e.target.value)} placeholder="Search titles or run IDs..."/></div>
+                  <div><label className="form-label">RUN TYPE</label><select className="select" value={archiveType} onChange={(e) => setArchiveType(e.target.value)}><option>All</option>{Array.from(new Set(runs.map((run) => run.run_type))).sort().map((type) => <option key={type}>{type}</option>)}</select></div>
+                </div>
+                <div style={{ overflowX: "auto", marginTop: 15 }}>
+                  {filteredRuns.length ? <table className="data-table"><thead><tr><th>SELECT</th><th>RUN ID</th><th>TYPE</th><th>TITLE</th><th>CREATED</th></tr></thead><tbody>{filteredRuns.map((run) => <tr key={run.run_id}><td><input type="checkbox" aria-label={"Select " + run.title} checked={selectedRunIds.includes(run.run_id)} onChange={(e) => setSelectedRunIds((current) => e.target.checked ? [...current, run.run_id] : current.filter((id) => id !== run.run_id))}/></td><td style={{ fontFamily: "monospace", fontSize: 9 }}>{String(run.run_id).slice(0, 13)}…</td><td><span className="badge green">{run.run_type}</span></td><td>{run.title}</td><td>{new Date(run.created_at).toLocaleString()}</td></tr>)}</tbody></table> : <div className="empty-state">No decision runs match the current filters.</div>}
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14 }}>
+                  <span className="panel-subtitle">{selectedRunIds.length} records selected</span>
+                  <button className="action-button" onClick={() => void loadSelectedArchiveRuns()} disabled={!selectedRunIds.length || archiveBusy}><Database size={13}/>{archiveBusy ? "Loading..." : "Inspect / compare selected"}</button>
+                </div>
+              </div>
+              {archiveScenarioRows.length > 0 && <div className="panel" style={{ marginTop: 13 }}>
+                <div className="panel-head"><div><div className="panel-title">Scenario comparison</div><div className="panel-subtitle">Historical median outcomes with 10th–90th percentile ranges</div></div><span className="panel-badge">{archiveScenarioRows.length} SCENARIOS</span></div>
+                <div style={{ overflowX: "auto" }}><table className="data-table"><thead><tr><th>SCENARIO</th><th>MONTHS</th><th>SIMULATIONS</th><th>MEDIAN REVENUE</th><th>MEDIAN PROFIT</th><th>PROFIT P10</th><th>PROFIT P90</th><th>POSITIVE PROFIT</th></tr></thead><tbody>{archiveScenarioRows.map((row, index) => <tr key={row.run_id + "-" + index}><td>{row.scenario}</td><td>{row.months ?? "—"}</td><td>{row.simulations?.toLocaleString() ?? "—"}</td><td>{money(row.median_revenue)}</td><td>{money(row.median_profit)}</td><td>{money(row.p10_profit)}</td><td>{money(row.p90_profit)}</td><td>{percent(row.probability_positive_profit)}</td></tr>)}</tbody></table></div>
+                <div className="notice" style={{ marginTop: 12 }}>Compare outcomes only when scenario assumptions, simulation settings and underlying data are sufficiently comparable. Percentile ranges describe simulated uncertainty, not guaranteed outcomes.</div>
+              </div>}
+              {archiveDetails.length > 0 && <div className="panel" style={{ marginTop: 13 }}>
+                <div className="panel-head"><div><div className="panel-title">Selected decision records</div><div className="panel-subtitle">Detailed saved payloads returned by the ORION API</div></div><span className="panel-badge">{archiveDetails.length} LOADED</span></div>
+                {archiveDetails.map((record) => <details key={record.run_id} style={{ borderTop: "1px solid rgba(148,173,198,.12)", padding: "12px 0" }}><summary style={{ cursor: "pointer", color: "#dce9ef", fontSize: 10, fontWeight: 700 }}>{record.title} · {record.run_type} · {new Date(record.created_at).toLocaleString()}</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "#9eb3c2", fontSize: 9, lineHeight: 1.6 }}>{JSON.stringify(record.payload, null, 2)}</pre></details>)}
+              </div>}
             </>}
           </div>
         
