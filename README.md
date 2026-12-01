@@ -167,3 +167,8 @@ The core implementation remains functional without these extras.
 ## Licence
 
 MIT. See LICENSE.
+
+
+## Data quality review
+
+Uploaded customer cohorts now include structural checks, churn class balance, numeric summaries and IQR outlier flags. The platform does not silently impute missing values or remove outliers.
