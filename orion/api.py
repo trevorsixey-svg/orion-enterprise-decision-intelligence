@@ -2,10 +2,11 @@
 
 import os
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from orion.bayesian import compare_conversion_rates
 from orion.causal import COVARIATES, estimate_treatment_effect
@@ -231,7 +232,11 @@ def bayesian(request: BayesianRequest) -> dict:
 
 
 @app.post("/datasets/upload")
-async def upload_dataset(file: Annotated[UploadFile, File()]) -> dict:
+async def upload_dataset(
+    file: Annotated[UploadFile, File()],
+    dataset_group_id: Annotated[str | None, Form()] = None,
+    description: Annotated[str, Form()] = "",
+) -> dict:
     if not _upload_enabled():
         raise HTTPException(
             status_code=403,
@@ -254,7 +259,16 @@ async def upload_dataset(file: Annotated[UploadFile, File()]) -> dict:
     finally:
         await file.close()
 
-    metadata = dataset_store.save_dataset(filename, frame)
+    try:
+        metadata = dataset_store.save_dataset(
+            filename,
+            frame,
+            dataset_group_id=dataset_group_id,
+            description=description,
+            source_type=Path(filename).suffix.lower().lstrip(".") or "upload",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         **metadata,
         "required_columns": sorted(
@@ -269,6 +283,27 @@ async def upload_dataset(file: Annotated[UploadFile, File()]) -> dict:
 @app.get("/datasets")
 def list_datasets(limit: int = 50) -> list[dict]:
     return dataset_store.list_datasets(limit)
+
+
+@app.get("/datasets/groups")
+def list_dataset_groups(limit: int = 100) -> list[dict]:
+    return dataset_store.list_dataset_groups(limit)
+
+
+@app.get("/datasets/groups/{dataset_group_id}/versions")
+def list_dataset_versions(dataset_group_id: str) -> list[dict]:
+    versions = dataset_store.list_dataset_versions(dataset_group_id)
+    if not versions:
+        raise HTTPException(status_code=404, detail="Dataset collection not found.")
+    return versions
+
+
+@app.get("/datasets/groups/{dataset_group_id}/audit")
+def list_dataset_audit(dataset_group_id: str, limit: int = 100) -> list[dict]:
+    versions = dataset_store.list_dataset_versions(dataset_group_id)
+    if not versions:
+        raise HTTPException(status_code=404, detail="Dataset collection not found.")
+    return dataset_store.list_audit_events(dataset_group_id, limit)
 
 
 @app.get("/datasets/{dataset_id}/preview")
