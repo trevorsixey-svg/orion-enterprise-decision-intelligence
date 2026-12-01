@@ -1,8 +1,10 @@
 """ORION AI Streamlit decision intelligence workbench."""
 
+import json
 import copy
 
 import pandas as pd
+from pathlib import Path
 import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
@@ -776,14 +778,59 @@ def render_data_workbench() -> None:
         dataset_name = "Built-in synthetic cohort"
 
     if source == "Upload CSV / XLSX":
-        upload_signature = str(pd.util.hash_pandas_object(data, index=True).sum())
-        if st.session_state.get("orion_saved_upload_signature") == upload_signature:
-            st.success("This upload has already been saved to the local dataset library.")
-        elif st.button("Save validated dataset to local library", type="secondary", key="orion_save_uploaded_dataset"):
-            saved_metadata = dataset_store.save_dataset(dataset_name, data)
-            st.session_state["orion_saved_upload_signature"] = upload_signature
-            st.session_state["orion_saved_upload_id"] = saved_metadata["dataset_id"]
-            st.success("Dataset saved to the local SQLite library. It can now be reopened from Saved dataset library.")
+        st.markdown("#### Save and version this dataset")
+        saved_groups_for_upload = dataset_store.list_dataset_groups(limit=100)
+        version_mode = st.radio(
+            "Dataset collection",
+            ["Create a new collection", "Add a new version to an existing collection"],
+            horizontal=True,
+            key="orion_dataset_version_mode",
+        )
+        selected_group_id = None
+        if version_mode == "Add a new version to an existing collection":
+            if not saved_groups_for_upload:
+                st.info("There are no existing dataset collections. Create a new collection first.")
+            else:
+                group_options = {item["dataset_group_id"]: item for item in saved_groups_for_upload}
+                selected_group_id = st.selectbox(
+                    "Choose the dataset collection",
+                    options=list(group_options),
+                    format_func=lambda group_id: (
+                        f"{group_options[group_id]['filename']} · "
+                        f"latest v{group_options[group_id]['version_number']} · "
+                        f"{group_options[group_id]['version_count']} versions"
+                    ),
+                    key="orion_dataset_version_group",
+                )
+        version_description = st.text_input(
+            "Version description",
+            placeholder="e.g. December refresh, corrected customer segments, new reporting period",
+            max_chars=500,
+            key="orion_dataset_version_description",
+        )
+        if st.button(
+            "Save dataset version",
+            type="secondary",
+            key="orion_save_uploaded_dataset",
+            disabled=version_mode == "Add a new version to an existing collection" and not saved_groups_for_upload,
+        ):
+            try:
+                saved_metadata = dataset_store.save_dataset(
+                    dataset_name,
+                    data,
+                    dataset_group_id=selected_group_id,
+                    description=version_description,
+                    source_type=Path(dataset_name).suffix.lower().lstrip(".") or "upload",
+                )
+                st.session_state["orion_saved_upload_signature"] = signature
+                st.session_state["orion_saved_upload_id"] = saved_metadata["dataset_id"]
+                st.success(
+                    f"Saved {saved_metadata['filename']} as version "
+                    f"v{saved_metadata['version_number']} "
+                    f"({saved_metadata['dataset_id'][:8]})."
+                )
+            except ValueError as exc:
+                st.warning(str(exc))
 
     signature = str(pd.util.hash_pandas_object(data, index=True).sum())
     if st.session_state.get("orion_workbench_signature") != signature:
@@ -1026,49 +1073,145 @@ def render_data_workbench() -> None:
                 )
 
     with library_tab:
-        st.markdown("#### Local saved dataset library")
-        st.caption("The library stores compressed CSV records in the local SQLite database. This reference implementation does not encrypt the database; only save synthetic or authorised non-sensitive data.")
-        library_records = dataset_store.list_datasets(limit=50)
-        if library_records:
+        st.markdown("#### Versioned dataset library")
+        st.caption(
+            "Each collection retains immutable versions, SHA-256 content and schema fingerprints, "
+            "descriptions and a dataset activity log. The local SQLite reference database is not encrypted; "
+            "use synthetic or authorised non-sensitive data only."
+        )
+        library_groups = dataset_store.list_dataset_groups(limit=100)
+        if library_groups:
             library_frame = pd.DataFrame(
                 [
                     {
-                        "Dataset ID": item["dataset_id"],
-                        "Filename": item["filename"],
+                        "Collection": item["filename"],
+                        "Latest version": f"v{item['version_number']}",
+                        "Versions": item["version_count"],
                         "Rows": item["row_count"],
                         "Columns": len(item["columns"]),
-                        "Saved (UTC)": item["created_at"],
+                        "Source": item["source_type"],
+                        "Latest update (UTC)": item["created_at"],
+                        "Content SHA-256": item["content_sha256"][:16] + "…",
                     }
-                    for item in library_records
+                    for item in library_groups
                 ]
             )
             st.dataframe(library_frame, use_container_width=True, hide_index=True)
-            delete_options = {item["dataset_id"]: item for item in library_records}
+
+            group_options = {item["dataset_group_id"]: item for item in library_groups}
+            selected_group_id = st.selectbox(
+                "Inspect dataset collection",
+                options=list(group_options),
+                format_func=lambda group_id: (
+                    f"{group_options[group_id]['filename']} · "
+                    f"{group_options[group_id]['version_count']} versions"
+                ),
+                key="orion_dataset_history_group",
+            )
+            version_history = dataset_store.list_dataset_versions(selected_group_id)
+            history_frame = pd.DataFrame(
+                [
+                    {
+                        "Version": f"v{item['version_number']}",
+                        "Dataset ID": item["dataset_id"],
+                        "Saved (UTC)": item["created_at"],
+                        "Rows": item["row_count"],
+                        "Columns": len(item["columns"]),
+                        "Description": item["description"],
+                        "Content SHA-256": item["content_sha256"],
+                        "Schema SHA-256": item["schema_sha256"],
+                    }
+                    for item in version_history
+                ]
+            )
+            st.markdown("#### Immutable version history")
+            st.dataframe(history_frame, use_container_width=True, hide_index=True)
+
+            if len(version_history) >= 2:
+                version_labels = {
+                    item["dataset_id"]: f"v{item['version_number']} · {item['created_at']}"
+                    for item in version_history
+                }
+                compare_ids = st.multiselect(
+                    "Select two versions to compare",
+                    options=list(version_labels),
+                    default=[item["dataset_id"] for item in version_history[:2]],
+                    format_func=lambda dataset_id: version_labels[dataset_id],
+                    max_selections=2,
+                    key="orion_dataset_version_compare",
+                )
+                if len(compare_ids) == 2:
+                    selected_versions = [
+                        next(item for item in version_history if item["dataset_id"] == dataset_id)
+                        for dataset_id in compare_ids
+                    ]
+                    older, newer = sorted(selected_versions, key=lambda item: item["version_number"])
+                    delta = int(newer["row_count"]) - int(older["row_count"])
+                    comparison = pd.DataFrame(
+                        [
+                            {"Check": "Version sequence", "Earlier": f"v{older['version_number']}", "Later": f"v{newer['version_number']}", "Result": "Compared"},
+                            {"Check": "Record count", "Earlier": older["row_count"], "Later": newer["row_count"], "Result": f"{delta:+,} rows"},
+                            {"Check": "Schema fingerprint", "Earlier": older["schema_sha256"][:16], "Later": newer["schema_sha256"][:16], "Result": "Unchanged" if older["schema_sha256"] == newer["schema_sha256"] else "Schema changed"},
+                            {"Check": "Content fingerprint", "Earlier": older["content_sha256"][:16], "Later": newer["content_sha256"][:16], "Result": "Identical" if older["content_sha256"] == newer["content_sha256"] else "Content changed"},
+                        ]
+                    )
+                    st.markdown("#### Version comparison")
+                    st.dataframe(comparison, use_container_width=True, hide_index=True)
+
+            st.markdown("#### Dataset activity log")
+            audit_events = dataset_store.list_audit_events(selected_group_id, limit=100)
+            if audit_events:
+                st.dataframe(
+                    pd.DataFrame(
+                        [
+                            {
+                                "Activity": event["action"],
+                                "Occurred (UTC)": event["occurred_at"],
+                                "Version details": json.dumps(event["details"], sort_keys=True),
+                            }
+                            for event in audit_events
+                        ]
+                    ),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            else:
+                st.info("No dataset activity events are recorded for this collection.")
+
+            st.markdown("#### Version retention")
+            delete_options = {
+                item["dataset_id"]: item
+                for item in version_history
+            }
             delete_id = st.selectbox(
-                "Select a saved dataset to delete",
+                "Select a version to delete",
                 options=list(delete_options),
-                format_func=lambda dataset_id: delete_options[dataset_id]["filename"],
+                format_func=lambda dataset_id: (
+                    f"v{delete_options[dataset_id]['version_number']} · "
+                    f"{delete_options[dataset_id]['filename']}"
+                ),
                 key="orion_delete_dataset_selection",
             )
             confirm_delete = st.checkbox(
-                "I understand this permanently deletes the selected dataset from the local SQLite library.",
+                "I understand this permanently deletes the selected dataset version.",
                 key="orion_confirm_delete_dataset",
             )
             if st.button(
-                "Delete selected dataset",
+                "Delete selected version",
                 type="secondary",
                 disabled=not confirm_delete,
                 key="orion_delete_saved_dataset",
             ):
                 if dataset_store.delete_dataset(delete_id):
-                    if st.session_state.get("orion_saved_upload_id") == delete_id:
-                        st.session_state.pop("orion_saved_upload_id", None)
-                    st.success("Saved dataset deleted from the local library.")
+                    st.success("Dataset version deleted. Its deletion event remains in the activity log.")
                     st.rerun()
                 else:
-                    st.warning("The selected dataset was not found.")
+                    st.warning("The selected version was not found.")
         else:
-            st.info("No saved datasets are available yet. Upload a dataset and explicitly save it to create a library record.")
+            st.info(
+                "No dataset collections yet. Upload a validated CSV/XLSX file in Data Workbench, "
+                "then save it as a new collection to start version history."
+            )
 
     with report_tab:
         st.markdown("#### Executive analytics report")
