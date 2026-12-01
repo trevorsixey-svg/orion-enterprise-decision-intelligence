@@ -11,10 +11,11 @@ import streamlit as st
 from orion.bayesian import compare_conversion_rates
 from orion.causal import COVARIATES, estimate_treatment_effect
 from orion.data import generate_enterprise_data, generate_monthly_revenue
-from orion.datasets import read_customer_upload
+from orion.datasets import DatasetStore, read_customer_upload
 from orion.forecasting import forecast_revenue
 from orion.optimisation import optimise_budget
 from orion.predictive import compare_churn_models, evaluate_churn_model
+from orion.reporting import build_analysis_workbook, build_executive_html_report
 from orion.scenarios import simulate_scenario
 from orion.storage import DecisionStore
 
@@ -529,12 +530,14 @@ def render_data_workbench() -> None:
         unsafe_allow_html=True,
     )
 
+    dataset_store = DatasetStore()
     source = st.radio(
         "Dataset source",
-        ["Built-in synthetic cohort", "Upload CSV / XLSX"],
+        ["Built-in synthetic cohort", "Upload CSV / XLSX", "Saved dataset library"],
         horizontal=True,
         key="orion_workbench_source",
     )
+    selected_saved_dataset_id = None
     if source == "Upload CSV / XLSX":
         uploaded = st.file_uploader(
             "Choose a customer dataset",
@@ -559,9 +562,40 @@ def render_data_workbench() -> None:
             return
         data = frame.copy()
         dataset_name = str(st.session_state.get("orion_uploaded_customer_name", "Uploaded cohort"))
+    elif source == "Saved dataset library":
+        saved_datasets = dataset_store.list_datasets(limit=50)
+        if not saved_datasets:
+            st.info("Your local dataset library is empty. Upload a validated CSV/XLSX dataset and save it to the library first.")
+            return
+        dataset_options = {item["dataset_id"]: item for item in saved_datasets}
+        selected_saved_dataset_id = st.selectbox(
+            "Choose a saved dataset",
+            options=list(dataset_options),
+            format_func=lambda dataset_id: (
+                f"{dataset_options[dataset_id]['filename']} · "
+                f"{dataset_options[dataset_id]['row_count']:,} rows"
+            ),
+            key="orion_saved_dataset_selection",
+        )
+        saved_record = dataset_store.get_dataset(selected_saved_dataset_id)
+        if saved_record is None:
+            st.error("The selected dataset is no longer available in the local library.")
+            return
+        metadata, data = saved_record
+        dataset_name = str(metadata["filename"])
     else:
         data = DATA.copy()
         dataset_name = "Built-in synthetic cohort"
+
+    if source == "Upload CSV / XLSX":
+        upload_signature = str(pd.util.hash_pandas_object(data, index=True).sum())
+        if st.session_state.get("orion_saved_upload_signature") == upload_signature:
+            st.success("This upload has already been saved to the local dataset library.")
+        elif st.button("Save validated dataset to local library", type="secondary", key="orion_save_uploaded_dataset"):
+            saved_metadata = dataset_store.save_dataset(dataset_name, data)
+            st.session_state["orion_saved_upload_signature"] = upload_signature
+            st.session_state["orion_saved_upload_id"] = saved_metadata["dataset_id"]
+            st.success("Dataset saved to the local SQLite library. It can now be reopened from Saved dataset library.")
 
     signature = str(pd.util.hash_pandas_object(data, index=True).sum())
     if st.session_state.get("orion_workbench_signature") != signature:
@@ -588,6 +622,7 @@ def render_data_workbench() -> None:
                 "Median": float(values.median()),
                 "Mean": float(values.mean()),
                 "Maximum": float(values.max()),
+                "Missing values": int(data[column].isna().sum()),
                 "IQR outlier flags": outlier_count,
             }
         )
@@ -608,9 +643,71 @@ def render_data_workbench() -> None:
     metrics[2].metric("Missing values", f"{missing_total:,}")
     metrics[3].metric("IQR outlier flags", f"{outlier_total:,}")
 
-    quality_tab, model_tab, causal_tab, preview_tab = st.tabs(
-        ["Data quality", "Model comparison", "Causal analysis", "Preview & export"]
+    analytics_tab, quality_tab, model_tab, causal_tab, preview_tab, library_tab, report_tab = st.tabs(
+        [
+            "Analytics explorer",
+            "Data quality",
+            "Model comparison",
+            "Causal analysis",
+            "Preview & export",
+            "Dataset library",
+            "Executive reporting",
+        ]
     )
+    with analytics_tab:
+        st.markdown("#### Interactive cohort explorer")
+        st.caption("Explore relationships in the active dataset. Charts use the selected dataset directly; large cohorts are sampled for browser responsiveness.")
+        available_numeric = [
+            column for column in data.select_dtypes(include="number").columns
+            if column != "customer_id"
+        ]
+        if len(available_numeric) >= 2:
+            left, right, third = st.columns(3)
+            with left:
+                x_field = st.selectbox("X-axis", available_numeric, index=available_numeric.index("tenure_months") if "tenure_months" in available_numeric else 0, key="orion_explorer_x")
+            with right:
+                y_default = available_numeric.index("monthly_spend") if "monthly_spend" in available_numeric else min(1, len(available_numeric) - 1)
+                y_field = st.selectbox("Y-axis", available_numeric, index=y_default, key="orion_explorer_y")
+            with third:
+                colour_options = [column for column in ["churn", "campaign_treatment", "discount_exposure"] if column in data.columns]
+                colour_field = st.selectbox("Colour by", ["None"] + colour_options, key="orion_explorer_colour")
+            chart_data = data
+            if len(chart_data) > 5000:
+                chart_data = chart_data.sample(n=5000, random_state=42)
+                st.caption("Showing a reproducible 5,000-record sample for the scatter plot.")
+            chart = px.scatter(
+                chart_data,
+                x=x_field,
+                y=y_field,
+                color=None if colour_field == "None" else colour_field,
+                opacity=0.62,
+                title=f"{y_field} by {x_field}",
+                color_discrete_sequence=[PALETTE["teal"], PALETTE["gold"], PALETTE["cyan"]],
+                hover_data=[column for column in ["customer_id", "churn"] if column in chart_data.columns],
+            )
+            chart.update_layout(template="portfolio_modern", height=420)
+            st.plotly_chart(chart, use_container_width=True)
+            segment_candidates = [
+                column for column in ["churn", "campaign_treatment", "discount_exposure"]
+                if column in data.columns
+            ]
+            if segment_candidates:
+                segment_field = st.selectbox(
+                    "Segment summary",
+                    segment_candidates,
+                    key="orion_explorer_segment",
+                )
+                aggregations = {"Customers": ("customer_id", "count")}
+                if "monthly_spend" in data.columns:
+                    aggregations["Average monthly spend"] = ("monthly_spend", "mean")
+                if "churn" in data.columns:
+                    aggregations["Churn rate"] = ("churn", "mean")
+                segment_summary = data.groupby(segment_field, dropna=False).agg(**aggregations).reset_index()
+                st.dataframe(segment_summary, use_container_width=True, hide_index=True)
+        else:
+            st.info("At least two numeric fields are required for the interactive scatter explorer.")
+
+    with quality_tab:
     with quality_tab:
         left, right = st.columns([1, 1.35])
         with left:
@@ -740,6 +837,128 @@ def render_data_workbench() -> None:
                     f"Sample: {causal_result['sample_size']:,} · Treated: {causal_result['treated_count']:,} · "
                     f"Control: {causal_result['control_count']:,} · Propensity clipping: {causal_result['share_clipped']:.1%}"
                 )
+
+    with library_tab:
+        st.markdown("#### Local saved dataset library")
+        st.caption("The library stores compressed CSV records in the local SQLite database. This reference implementation does not encrypt the database; only save synthetic or authorised non-sensitive data.")
+        library_records = dataset_store.list_datasets(limit=50)
+        if library_records:
+            library_frame = pd.DataFrame(
+                [
+                    {
+                        "Dataset ID": item["dataset_id"],
+                        "Filename": item["filename"],
+                        "Rows": item["row_count"],
+                        "Columns": len(item["columns"]),
+                        "Saved (UTC)": item["created_at"],
+                    }
+                    for item in library_records
+                ]
+            )
+            st.dataframe(library_frame, use_container_width=True, hide_index=True)
+            delete_options = {item["dataset_id"]: item for item in library_records}
+            delete_id = st.selectbox(
+                "Select a saved dataset to delete",
+                options=list(delete_options),
+                format_func=lambda dataset_id: delete_options[dataset_id]["filename"],
+                key="orion_delete_dataset_selection",
+            )
+            confirm_delete = st.checkbox(
+                "I understand this permanently deletes the selected dataset from the local SQLite library.",
+                key="orion_confirm_delete_dataset",
+            )
+            if st.button(
+                "Delete selected dataset",
+                type="secondary",
+                disabled=not confirm_delete,
+                key="orion_delete_saved_dataset",
+            ):
+                if dataset_store.delete_dataset(delete_id):
+                    if st.session_state.get("orion_saved_upload_id") == delete_id:
+                        st.session_state.pop("orion_saved_upload_id", None)
+                    st.success("Saved dataset deleted from the local library.")
+                    st.rerun()
+                else:
+                    st.warning("The selected dataset was not found.")
+        else:
+            st.info("No saved datasets are available yet. Upload a dataset and explicitly save it to create a library record.")
+
+    with report_tab:
+        st.markdown("#### Executive analytics report")
+        st.caption("Create a print-friendly report or a multi-sheet Excel workbook from the active dataset and any completed model or causal analysis.")
+        quality_report = pd.DataFrame(
+            {
+                "Field": list(data.columns),
+                "Data type": [str(data[column].dtype) for column in data.columns],
+                "Missing values": [int(data[column].isna().sum()) for column in data.columns],
+                "Unique values": [int(data[column].nunique(dropna=True)) for column in data.columns],
+            }
+        )
+        headline_metrics = {
+            "Dataset": dataset_name,
+            "Customer records": f"{len(data):,}",
+            "Fields": f"{len(data.columns):,}",
+            "Observed churn rate": f"{data['churn'].mean():.1%}",
+            "Missing values": f"{missing_total:,}",
+            "Duplicate customer IDs": f"{duplicate_ids:,}",
+            "IQR outlier flags": f"{outlier_total:,}",
+            "Causal analysis available": "Yes" if set(COVARIATES + ["profit_12m", "campaign_treatment"]).issubset(data.columns) else "No",
+        }
+        model_report = st.session_state.get("orion_workbench_models")
+        causal_report = st.session_state.get("orion_workbench_causal")
+        st.write("**Report contents**")
+        st.markdown(
+            "- Executive summary and dataset metadata\n"
+            "- Field-level missing-value and uniqueness checks\n"
+            "- Numeric distributions and IQR outlier flags\n"
+            "- Predictive benchmark and feature importance, if run\n"
+            "- Customer-level holdout risk, if run\n"
+            "- AIPW estimate and covariate balance, if run"
+        )
+        include_raw = st.checkbox(
+            "Include the full customer-level dataset in the Excel workbook",
+            value=False,
+            help="Off by default. Only include raw records if you are authorised to export them and can store the file securely.",
+            key="orion_report_include_raw_data",
+        )
+        if include_raw:
+            st.warning("The Excel workbook will contain customer-level records. Confirm you have permission to export and protect this file.")
+        report_html = build_executive_html_report(
+            dataset_name=dataset_name,
+            headline_metrics=headline_metrics,
+            quality_summary=quality_report,
+            model_result=model_report,
+            causal_result=causal_report,
+        )
+        workbook_bytes = build_analysis_workbook(
+            dataset_name=dataset_name,
+            dataset=data,
+            quality_summary=quality_report,
+            headline_metrics=headline_metrics,
+            model_result=model_report,
+            causal_result=causal_report,
+            include_customer_data=include_raw,
+        )
+        left, right = st.columns(2)
+        with left:
+            st.download_button(
+                "Download executive HTML report",
+                report_html.encode("utf-8"),
+                file_name="orion_executive_analytics_report.html",
+                mime="text/html",
+                use_container_width=True,
+                key="orion_download_html_report",
+            )
+        with right:
+            st.download_button(
+                "Download Excel analysis workbook",
+                workbook_bytes,
+                file_name="orion_analysis_workbook.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key="orion_download_excel_report",
+            )
+        st.caption("Open the HTML report in a browser and use Print → Save as PDF if a PDF copy is required. The HTML report never includes raw customer-level records.")
 
     with preview_tab:
         st.markdown("#### Customer cohort preview")
