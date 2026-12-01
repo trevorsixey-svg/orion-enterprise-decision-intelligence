@@ -42,3 +42,8 @@ Executive overview, predictive churn, AIPW causal analysis, revenue forecasting,
 ## Data and governance
 
 The default UI clearly identifies itself as a preview when no backend is connected. It does not claim preview figures are live business data. The Python service currently generates synthetic enterprise data; connect an approved data source only after adding authentication, authorisation and appropriate privacy controls.
+
+
+## Decision archive
+
+The Decision Archive supports client-side title/ID search, run-type filters, CSV export of the filtered register, multi-select run inspection and scenario outcome comparison. It retrieves full run payloads from the FastAPI service only when selected.
