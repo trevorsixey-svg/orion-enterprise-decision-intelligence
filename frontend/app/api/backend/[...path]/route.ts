@@ -26,12 +26,15 @@ async function proxy(request: NextRequest, context: RouteContext) {
       cache: "no-store",
       redirect: "manual"
     });
-    return new Response(await upstream.text(), {
+    const headers = new Headers({
+      "Content-Type": upstream.headers.get("content-type") || "application/json",
+      "Cache-Control": "no-store"
+    });
+    const disposition = upstream.headers.get("content-disposition");
+    if (disposition) headers.set("Content-Disposition", disposition);
+    return new Response(await upstream.arrayBuffer(), {
       status: upstream.status,
-      headers: {
-        "Content-Type": upstream.headers.get("content-type") || "application/json",
-        "Cache-Control": "no-store"
-      }
+      headers
     });
   } catch {
     return Response.json(
