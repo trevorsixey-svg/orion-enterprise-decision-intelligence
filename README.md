@@ -243,3 +243,10 @@ The Decision Governance workspace supports:
 - Approved-record locking against reassignment and further transitions.
 
 Important boundary: owner, submitter and reviewer names are self-reported fields, not authenticated identities. This portfolio demonstration does not provide secure user login, role-based authorisation, independent approval separation, tamper-proof audit storage or legally binding approvals. Deploy those controls before real organisational use.
+
+
+## OIDC sign-in and workspace roles
+
+The Streamlit interface now includes optional native OpenID Connect sign-in and an email allowlist with admin, analyst, approver and viewer navigation roles. See docs/oidc-authentication.md for the Google OIDC and Streamlit Community Cloud secrets configuration.
+
+Authentication is opt-in until the identity provider and secrets are configured. This is not yet complete multi-tenant authorisation: the API and shared SQLite stores are not scoped by organisation, and governance actor names remain self-reported. Do not use the current reference build for confidential or regulated multi-tenant workloads.
