@@ -205,3 +205,77 @@ def test_dataset_upload_preview_model_comparison_and_delete(tmp_path, monkeypatc
     deleted = client.delete(f"/datasets/{dataset_id}")
     assert deleted.status_code == 200
     assert client.get(f"/datasets/{dataset_id}/preview").status_code == 404
+
+
+
+def test_executive_customer_segments_are_complete_and_descriptive():
+    response = TestClient(api_module.app).get("/segments")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data_source"] == "seeded_synthetic"
+    assert sum(item["customers"] for item in body["tenure_segments"]) == 4000
+    assert sum(item["customers"] for item in body["spend_segments"]) == 4000
+    assert all(0 <= item["churn_rate"] <= 1 for item in body["tenure_segments"])
+    assert all(item["average_monthly_spend"] > 0 for item in body["spend_segments"])
+
+
+def test_decision_archive_html_and_excel_exports(tmp_path):
+    api_module.store = DecisionStore(tmp_path / "archive-reports.sqlite")
+    client = TestClient(api_module.app)
+    scenario = client.post("/scenario", json={"months": 6, "simulations": 600})
+    assert scenario.status_code == 200
+    run_id = scenario.json()["run_id"]
+
+    workbook = client.post("/reports/decision-archive.xlsx", json={"run_ids": [run_id]})
+    assert workbook.status_code == 200
+    assert workbook.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert workbook.content[:2] == b"PK"
+
+    html = client.post("/reports/decision-archive.html", json={"run_ids": [run_id]})
+    assert html.status_code == 200
+    assert "Decision archive report" in html.text
+    assert "No raw customer records included" in html.text
+
+    invalid = client.post("/reports/decision-archive.xlsx", json={"run_ids": []})
+    assert invalid.status_code == 422
+
+
+def test_dataset_executive_reports_are_summary_only(tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    monkeypatch.setenv("ORION_ALLOW_DATA_UPLOAD", "true")
+    api_module.dataset_store = DatasetStore(tmp_path / "report-datasets.sqlite")
+    api_module.store = DecisionStore(tmp_path / "report-runs.sqlite")
+    frame = generate_enterprise_data(n=420, seed=61).drop(columns=["profit_12m"])
+    client = TestClient(api_module.app)
+    uploaded = client.post(
+        "/datasets/upload",
+        files={
+            "file": (
+                "executive-cohort.csv",
+                BytesIO(frame.to_csv(index=False).encode("utf-8")),
+                "text/csv",
+            )
+        },
+    )
+    assert uploaded.status_code == 200
+    dataset_id = uploaded.json()["dataset_id"]
+
+    workbook_response = client.get(
+        f"/reports/datasets/{dataset_id}/executive.xlsx"
+    )
+    assert workbook_response.status_code == 200
+    workbook = load_workbook(BytesIO(workbook_response.content), read_only=True)
+    assert "Executive Summary" in workbook.sheetnames
+    assert "Data Quality" in workbook.sheetnames
+    assert "Model Benchmark" in workbook.sheetnames
+    assert "Customer Data" not in workbook.sheetnames
+
+    html_response = client.get(
+        f"/reports/datasets/{dataset_id}/executive.html"
+    )
+    assert html_response.status_code == 200
+    assert "Executive analytics report" in html_response.text
+    assert "No raw customer records included" in html_response.text
