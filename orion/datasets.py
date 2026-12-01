@@ -124,6 +124,10 @@ class DatasetStore:
                 "CREATE INDEX IF NOT EXISTS idx_customer_datasets_group ON customer_datasets(dataset_group_id, version_number)"
             )
             connection.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_dataset_version "
+                "ON customer_datasets(dataset_group_id, version_number)"
+            )
+            connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS dataset_audit_events (
                     event_id TEXT PRIMARY KEY,
@@ -257,6 +261,7 @@ class DatasetStore:
         safe_source_type = str(source_type).strip().lower()[:40] or "upload"
 
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             if dataset_group_id:
                 group = connection.execute(
                     "SELECT dataset_group_id FROM customer_datasets WHERE dataset_group_id = ? LIMIT 1",
@@ -275,7 +280,21 @@ class DatasetStore:
                 ).fetchone()
                 if latest and latest["content_sha256"] == content_sha256:
                     raise ValueError("No changes detected. This dataset matches the latest saved version.")
-                version_number = int(latest["version_number"]) + 1 if latest else 1
+                latest_stored_version = int(latest["version_number"]) if latest else 0
+                historical_events = connection.execute(
+                    """
+                    SELECT details_json
+                    FROM dataset_audit_events
+                    WHERE dataset_group_id = ?
+                      AND action IN ('dataset_created', 'version_created', 'version_deleted')
+                    """,
+                    (dataset_group_id,),
+                ).fetchall()
+                audited_versions = [
+                    int(json.loads(event["details_json"]).get("version_number", 0))
+                    for event in historical_events
+                ]
+                version_number = max([latest_stored_version, *audited_versions]) + 1
                 group_id = dataset_group_id
             else:
                 group_id = str(uuid4())
