@@ -12,7 +12,8 @@ function downloadCsv(filename: string, rows: Data[]) {
   const columns = Object.keys(rows[0]);
   const quote = (value: unknown) => {
     const text = value == null ? "" : String(value);
-    return '"' + text.replace(/"/g, '""') + '"';
+    const safeText = /^[\\s]*[=+\\-@\\t\\r]/.test(text) ? "'" + text : text;
+    return '"' + safeText.replace(/"/g, '""') + '"';
   };
   const csv = [columns.map(quote).join(","), ...rows.map((row) => columns.map((key) => quote(row[key])).join(","))].join("\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -164,6 +165,22 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
     {preview && <section className="panel" style={{ marginTop: 13 }}>
       <div className="panel-head"><div><div className="panel-title">Dataset preview</div><div className="panel-subtitle">First 12 validated records · {preview.dataset.filename}</div></div><span className="panel-badge">{preview.dataset.columns.length} COLUMNS</span></div>
       <div style={{ overflowX: "auto" }}><table className="data-table"><thead><tr>{preview.dataset.columns.slice(0, 9).map((column: string) => <th key={column}>{column.toUpperCase()}</th>)}</tr></thead><tbody>{preview.preview.map((row: Data, index: number) => <tr key={row.customer_id || index}>{preview.dataset.columns.slice(0, 9).map((column: string) => <td key={column}>{typeof row[column] === "number" ? Number(row[column]).toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(row[column] ?? "")}</td>)}</tr>)}</tbody></table></div>
+    </section>}
+
+    {overview?.data_quality && <section className="panel" style={{ marginTop: 13 }}>
+      <div className="panel-head"><div><div className="panel-title">Data quality profile</div><div className="panel-subtitle">Structural checks and distribution diagnostics · no automatic cleaning applied</div></div><span className="panel-badge">QUALITY REVIEW</span></div>
+      <div className="metric-grid" style={{ gridTemplateColumns: "repeat(4,minmax(0,1fr))" }}>
+        <div className="metric-card"><div className="metric-label">Missing values</div><div className="metric-value">{Object.values(overview.data_quality.missing_values_by_column || {}).reduce((sum: number, value: any) => sum + Number(value), 0)}</div><div className="metric-note">Across all uploaded columns</div></div>
+        <div className="metric-card"><div className="metric-label">Duplicate customer IDs</div><div className="metric-value">{overview.data_quality.duplicate_customer_ids}</div><div className="metric-note">Expected: zero</div></div>
+        <div className="metric-card"><div className="metric-label">Churned customers</div><div className="metric-value">{Number(overview.churned_customers).toLocaleString()}</div><div className="metric-note">{(overview.churn_rate * 100).toFixed(1)}% of the cohort</div></div>
+        <div className="metric-card"><div className="metric-label">IQR outlier flags</div><div className="metric-value">{(overview.data_quality.numeric_summary || []).reduce((sum: number, item: Data) => sum + Number(item.iqr_outlier_count), 0)}</div><div className="metric-note">Flags may overlap across fields</div></div>
+      </div>
+      <div className="grid-2" style={{ marginTop: 13 }}>
+        <div><div className="panel-subtitle" style={{ marginBottom: 8 }}>Churn class distribution</div><div style={{ overflowX: "auto" }}><table className="data-table"><thead><tr><th>CLASS</th><th>RECORDS</th><th>SHARE</th></tr></thead><tbody>{overview.data_quality.churn_distribution.map((item: Data) => <tr key={item.class}><td>{item.class}</td><td>{Number(item.count).toLocaleString()}</td><td>{(item.share * 100).toFixed(1)}%</td></tr>)}</tbody></table></div></div>
+        <div><div className="panel-subtitle" style={{ marginBottom: 8 }}>Numeric field diagnostics</div><div style={{ overflowX: "auto" }}><table className="data-table"><thead><tr><th>FIELD</th><th>MEDIAN</th><th>MIN</th><th>MAX</th><th>IQR FLAGS</th></tr></thead><tbody>{overview.data_quality.numeric_summary.map((item: Data) => <tr key={item.column}><td>{item.column}</td><td>{Number(item.median).toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{Number(item.minimum).toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{Number(item.maximum).toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{item.iqr_outlier_count}</td></tr>)}</tbody></table></div></div>
+      </div>
+      {(overview.data_quality.warnings || []).map((warning: string, index: number) => <div className="notice" style={{ marginTop: 9 }} key={index}>{warning}</div>)}
+      <div className="panel-subtitle" style={{ marginTop: 9 }}>Missing values imputed: No · Outliers removed: No. Review flagged records before deciding on any transformation.</div>
     </section>}
 
     {comparison && <>
