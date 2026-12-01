@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import {
   Activity, ArrowUpRight, BarChart3, BrainCircuit, Calculator, ChartNoAxesCombined,
   CircleDollarSign, Database, FlaskConical, Gauge, GitBranch, LayoutDashboard, Menu,
-  RefreshCw, Target, TrendingUp, Wallet, X, Zap
+  RefreshCw, Search, Target, TrendingUp, Wallet, X, Zap
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer,
@@ -351,7 +351,7 @@ export default function OrionWorkspace() {
               </div>
               {archiveScenarioRows.length > 0 && <div className="panel" style={{ marginTop: 13 }}>
                 <div className="panel-head"><div><div className="panel-title">Scenario comparison</div><div className="panel-subtitle">Historical median outcomes with 10th–90th percentile ranges</div></div><span className="panel-badge">{archiveScenarioRows.length} SCENARIOS</span></div>
-                <div style={{ overflowX: "auto" }}><table className="data-table"><thead><tr><th>SCENARIO</th><th>MONTHS</th><th>SIMULATIONS</th><th>MEDIAN REVENUE</th><th>MEDIAN PROFIT</th><th>PROFIT P10</th><th>PROFIT P90</th><th>POSITIVE PROFIT</th></tr></thead><tbody>{archiveScenarioRows.map((row, index) => <tr key={row.run_id + "-" + index}><td>{row.scenario}</td><td>{row.months ?? "—"}</td><td>{row.simulations?.toLocaleString() ?? "—"}</td><td>{money(row.median_revenue)}</td><td>{money(row.median_profit)}</td><td>{money(row.p10_profit)}</td><td>{money(row.p90_profit)}</td><td>{percent(row.probability_positive_profit)}</td></tr>)}</tbody></table></div>
+                <div style={{ overflowX: "auto" }}><table className="data-table"><thead><tr><th>SCENARIO</th><th>MONTHS</th><th>SIMULATIONS</th><th>MEDIAN REVENUE</th><th>MEDIAN PROFIT</th><th>PROFIT P10</th><th>PROFIT P90</th><th>POSITIVE PROFIT</th></tr></thead><tbody>{archiveScenarioRows.map((row, index) => <tr key={row.run_id + "-" + index}><td>{row.scenario}</td><td>{row.months ?? "—"}</td><td>{row.simulations?.toLocaleString() ?? "—"}</td><td>{money(row.median_revenue)}</td><td>{money(row.median_profit)}</td><td>{money(row.p10_profit)}</td><td>{money(row.p90_profit)}</td><td>{pct(row.probability_positive_profit)}</td></tr>)}</tbody></table></div>
                 <div className="notice" style={{ marginTop: 12 }}>Compare outcomes only when scenario assumptions, simulation settings and underlying data are sufficiently comparable. Percentile ranges describe simulated uncertainty, not guaranteed outcomes.</div>
               </div>}
               {archiveDetails.length > 0 && <div className="panel" style={{ marginTop: 13 }}>
