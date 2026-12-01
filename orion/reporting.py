@@ -49,8 +49,8 @@ def build_analysis_workbook(
     )
     buffer = BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        metadata.to_excel(writer, sheet_name="Report Metadata", index=False)
-        summary.to_excel(writer, sheet_name="Executive Summary", index=False)
+        _safe_excel_frame(metadata).to_excel(writer, sheet_name="Report Metadata", index=False)
+        _safe_excel_frame(summary).to_excel(writer, sheet_name="Executive Summary", index=False)
         _safe_excel_frame(quality_summary).to_excel(
             writer, sheet_name="Data Quality", index=False
         )
