@@ -190,7 +190,7 @@ export default function OrionWorkspace() {
       const text = value == null ? "" : String(value);
       return '"' + text.replace(/"/g, '""') + '"';
     };
-    const csv = [columns.join(","), ...filteredRuns.map((run) => columns.map((key) => quote(run[key])).join(","))].join("\\n");
+    const csv = [columns.join(","), ...filteredRuns.map((run) => columns.map((key) => quote(run[key])).join(","))].join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
