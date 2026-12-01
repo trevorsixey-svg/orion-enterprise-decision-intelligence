@@ -62,15 +62,33 @@ class DecisionStore:
             )
         return run_id
 
-    def list_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_runs(
+        self,
+        limit: int = 50,
+        run_type: str | None = None,
+        search: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List recent runs with optional exact type and literal text filters."""
         safe_limit = max(1, min(int(limit), 200))
+        clauses: list[str] = []
+        parameters: list[Any] = []
+        if run_type and run_type.strip().lower() not in {"", "all"}:
+            clauses.append("run_type = ?")
+            parameters.append(run_type.strip().lower())
+        if search and search.strip():
+            term = search.strip()[:120].lower()
+            clauses.append("(instr(lower(title), ?) > 0 OR instr(lower(run_id), ?) > 0)")
+            parameters.extend([term, term])
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        parameters.append(safe_limit)
         with self._connect() as connection:
             rows = connection.execute(
-                """
+                f"""
                 SELECT run_id, run_type, created_at, title
-                FROM decision_runs ORDER BY created_at DESC LIMIT ?
+                FROM decision_runs{where}
+                ORDER BY created_at DESC LIMIT ?
                 """,
-                (safe_limit,),
+                parameters,
             ).fetchall()
         return [dict(row) for row in rows]
 
