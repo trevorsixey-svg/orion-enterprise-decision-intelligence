@@ -121,3 +121,21 @@ Content and schema fingerprints are SHA-256 digests. They identify exact stored 
 - GET /governance/{governance_id}/events — retrieve the governance audit history.
 
 These endpoints are not protected by authentication in the portfolio reference build. Actor names are self-reported and must not be treated as verified identities.
+
+
+## Executive cohort insights
+
+- GET /segments — returns tenure and spend quartile summaries, including customer counts, churn rate, average monthly spend and average 12-month profit. These are descriptive cohort comparisons, not causal effects.
+
+## Executive report exports
+
+- GET /reports/datasets/{dataset_id}/executive.xlsx — generates a summary-only Excel workbook for a saved dataset.
+- GET /reports/datasets/{dataset_id}/executive.html — generates a print-friendly summary-only HTML report.
+- POST /reports/decision-archive.xlsx — accepts {"run_ids": ["..."]} and returns a multi-sheet Excel archive report for up to 200 selected saved runs.
+- POST /reports/decision-archive.html — accepts the same request and returns a print-friendly HTML report.
+
+Dataset reports include quality diagnostics and model benchmarking; AIPW diagnostics are included only when the dataset has the required outcome, treatment and covariate columns. Raw customer rows are not included in these reports. Decision archive reports include saved run metadata, scenario summaries and optimisation allocations only.
+
+## Decision governance
+
+The reference API supports decision registration, status transitions and audit-event retrieval. Actor names are self-reported and are not authenticated identities. The workflow is suitable for a portfolio demonstration, not as a production authorisation or compliance control.
