@@ -32,6 +32,20 @@ It is designed as a reproducible engineering demonstrator: the included enterpri
 | Decision Archive | SQLite persistence for scenario and optimisation runs |
 
 
+
+## Decision archive and executive governance
+
+The Streamlit and Next.js decision archives support searching by run title or identifier, filtering by analytical run type, inspecting saved payloads, comparing scenario outcomes and exporting selected records. Archive exports include a decision register, scenario assumptions and percentile outcomes, and optimisation channel allocations. Raw customer-level data is not included in decision archive exports.
+
+The API supports:
+
+- GET /runs?limit=200
+- GET /runs?run_type=scenario
+- GET /runs?search=budget%20allocation
+- GET /runs/{run_id}
+
+Scenario comparisons include median, 10th-percentile and 90th-percentile revenue/profit outcomes and the simulated probability of positive cumulative profit. Compare results only when underlying data, assumptions, horizon and simulation settings are sufficiently aligned.
+
 ## Reporting, interactive analytics and dataset management
 
 The Streamlit Data Workbench includes an interactive scatter/segment explorer, field-level quality diagnostics, an explicit local SQLite dataset library, and downloadable executive reporting.
