@@ -31,6 +31,17 @@ It is designed as a reproducible engineering demonstrator: the included enterpri
 | Optimisation Engine | Linear-programming resource allocation with editable channel returns and share bounds |
 | Decision Archive | SQLite persistence for scenario and optimisation runs |
 
+
+## Reporting, interactive analytics and dataset management
+
+The Streamlit Data Workbench includes an interactive scatter/segment explorer, field-level quality diagnostics, an explicit local SQLite dataset library, and downloadable executive reporting.
+
+- Save validated CSV/XLSX datasets to the local SQLite library only after an explicit user action; reload or delete saved datasets from the library.
+- Explore numeric relationships and segment summaries with interactive Plotly charts.
+- Generate a print-friendly HTML executive report and a multi-sheet Excel workbook covering metadata, executive metrics, data quality, model benchmark, feature importance, holdout risk and causal diagnostics.
+- Raw customer-level rows are excluded from reports by default. Including them in the Excel workbook requires an explicit opt-in.
+- Excel exports neutralise formula-leading text cells. The local SQLite reference store is not encrypted; do not store personal or confidential customer data in an untrusted/public deployment.
+
 ## Technology
 
 Python · NumPy · Pandas · SciPy · scikit-learn · Streamlit · Plotly · FastAPI · Pydantic · SQLite · Pytest · Ruff · Docker · GitHub Actions
