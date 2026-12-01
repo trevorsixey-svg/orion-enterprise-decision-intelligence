@@ -13,6 +13,7 @@ from orion.causal import COVARIATES, estimate_treatment_effect
 from orion.data import generate_enterprise_data, generate_monthly_revenue
 from orion.datasets import DatasetStore, read_customer_upload
 from orion.forecasting import forecast_revenue
+from orion.governance import GovernanceStore
 from orion.optimisation import optimise_budget
 from orion.predictive import compare_churn_models, evaluate_churn_model
 from orion.scenarios import simulate_scenario
@@ -36,6 +37,7 @@ app = FastAPI(
 )
 store = DecisionStore()
 dataset_store = DatasetStore()
+governance_store = GovernanceStore()
 
 
 @lru_cache(maxsize=1)
@@ -212,6 +214,64 @@ def get_run(run_id: str) -> dict:
     if result is None:
         raise HTTPException(status_code=404, detail="Decision run not found.")
     return result
+
+
+@app.get("/governance")
+def list_governance(status: str | None = None, limit: int = 200) -> list[dict]:
+    try:
+        return governance_store.list_records(status=status, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/governance/summary")
+def governance_summary() -> dict:
+    return governance_store.summary()
+
+
+@app.post("/governance")
+def create_governance_record(payload: dict) -> dict:
+    try:
+        return governance_store.create(
+            str(payload.get("run_id", "")),
+            str(payload.get("owner", "")),
+            str(payload.get("department", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/governance/{governance_id}/transition")
+def transition_governance_record(governance_id: str, payload: dict) -> dict:
+    try:
+        return governance_store.transition(
+            governance_id,
+            str(payload.get("status", "")),
+            str(payload.get("actor", "")),
+            str(payload.get("note", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.patch("/governance/{governance_id}/assignment")
+def update_governance_assignment(governance_id: str, payload: dict) -> dict:
+    try:
+        return governance_store.update_assignment(
+            governance_id,
+            str(payload.get("owner", "")),
+            str(payload.get("department", "")),
+            str(payload.get("actor", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/governance/{governance_id}/events")
+def governance_events(governance_id: str, limit: int = 200) -> list[dict]:
+    if governance_store.get(governance_id) is None:
+        raise HTTPException(status_code=404, detail="Governance record not found.")
+    return governance_store.list_events(governance_id, limit=limit)
 
 
 @app.post("/bayesian")
