@@ -763,7 +763,9 @@ def render_data_workbench() -> None:
             options=list(dataset_options),
             format_func=lambda dataset_id: (
                 f"{dataset_options[dataset_id]['filename']} · "
-                f"{dataset_options[dataset_id]['row_count']:,} rows"
+                f"v{dataset_options[dataset_id]['version_number']} · "
+                f"{dataset_options[dataset_id]['row_count']:,} rows · "
+                f"{dataset_options[dataset_id]['created_at'][:10]}"
             ),
             key="orion_saved_dataset_selection",
         )
