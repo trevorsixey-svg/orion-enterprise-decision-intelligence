@@ -227,3 +227,19 @@ The Data Workbench dataset library now supports logical dataset collections with
 - Reject unchanged content when it is submitted as a new version of the same collection.
 
 The reference SQLite database remains local and unencrypted. Streamlit Community Cloud storage may not be durable across rebuilds unless persistent storage is configured. Do not use this local reference library for confidential or regulated customer records.
+
+
+## Executive scorecards and decision governance
+
+The Streamlit Executive Overview now displays synthetic operating KPIs alongside saved-decision activity and approval-pipeline counts. These are explicitly separated: operating KPIs come from the seeded synthetic dataset; governance counts come from decision records in the local SQLite database.
+
+The Decision Governance workspace supports:
+- Registering a saved scenario or optimisation with a named owner and department.
+- Draft → submitted → approved/rejected workflow transitions.
+- Returning rejected decisions to draft for revision.
+- Required review rationale for approval and rejection.
+- Assignment changes before approval.
+- A per-decision event log with actor name, action, timestamp and details.
+- Approved-record locking against reassignment and further transitions.
+
+Important boundary: owner, submitter and reviewer names are self-reported fields, not authenticated identities. This portfolio demonstration does not provide secure user login, role-based authorisation, independent approval separation, tamper-proof audit storage or legally binding approvals. Deploy those controls before real organisational use.
