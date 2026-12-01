@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Activity, AlertCircle, CheckCircle2, Database, Download, FileSpreadsheet, Play, RefreshCw, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { apiRequest } from "@/lib/api";
+import DatasetGovernance from "@/components/DatasetGovernance";
 
 type Data = Record<string, any>;
 
@@ -26,7 +27,11 @@ function downloadCsv(filename: string, rows: Data[]) {
 
 export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () => void }) {
   const [datasets, setDatasets] = useState<Data[]>([]);
+  const [groups, setGroups] = useState<Data[]>([]);
   const [selected, setSelected] = useState("");
+  const [uploadGroupId, setUploadGroupId] = useState("");
+  const [description, setDescription] = useState("");
+  const [historyRefresh, setHistoryRefresh] = useState(0);
   const [preview, setPreview] = useState<Data | null>(null);
   const [overview, setOverview] = useState<Data | null>(null);
   const [comparison, setComparison] = useState<Data | null>(null);
@@ -38,13 +43,23 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
 
   const loadDatasets = useCallback(async () => {
     try {
-      const result = await apiRequest<Data[]>("datasets?limit=50");
+      const [result, collectionRows] = await Promise.all([
+        apiRequest<Data[]>("datasets?limit=100"),
+        apiRequest<Data[]>("datasets/groups?limit=100")
+      ]);
       setDatasets(result);
-      if (!selected && result.length) setSelected(result[0].dataset_id);
+      setGroups(collectionRows);
+      setSelected((current) => current && result.some((item) => item.dataset_id === current)
+        ? current
+        : result[0]?.dataset_id || "");
+      if (!result.length) {
+        setOverview(null);
+        setPreview(null);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load datasets.");
     }
-  }, [selected]);
+  }, []);
 
   const loadSelected = useCallback(async (datasetId: string) => {
     if (!datasetId) return;
@@ -70,13 +85,20 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
     try {
       const form = new FormData();
       form.append("file", file);
+      form.append("description", description.trim());
+      if (uploadGroupId) form.append("dataset_group_id", uploadGroupId);
       const response = await fetch("/api/backend/datasets/upload", { method: "POST", body: form });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || "Dataset upload failed.");
       setFile(null);
       setSelected(payload.dataset_id);
-      setNotice("Dataset validated and saved. No rows were silently imputed or removed.");
+      setUploadGroupId("");
+      setDescription("");
+      setNotice(payload.version_number > 1
+        ? "Version " + payload.version_number + " was added to the existing collection. Earlier versions remain available."
+        : "A new dataset collection was created as version 1. No rows were silently imputed or removed.");
       await loadDatasets();
+      setHistoryRefresh((current) => current + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Dataset upload failed.");
     } finally { setBusy(false); }
@@ -108,18 +130,22 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
 
   async function deleteDataset() {
     if (!selected) return;
+    if (!window.confirm("Delete this dataset version? The collection activity log will retain a deletion event.")) return;
     setBusy(true); setError(""); setNotice("");
     try {
       await apiRequest<Data>("datasets/" + encodeURIComponent(selected), { method: "DELETE" });
-      setSelected(""); setOverview(null); setPreview(null); setComparison(null); setCausal(null);
+      setOverview(null); setPreview(null); setComparison(null); setCausal(null);
       await loadDatasets();
-      setNotice("Dataset deleted from the local ORION database.");
+      setHistoryRefresh((current) => current + 1);
+      setNotice("Dataset version deleted. Its event remains in the collection activity log.");
     } catch (e) { setError(e instanceof Error ? e.message : "Dataset deletion failed."); }
     finally { setBusy(false); }
   }
 
   const models = comparison?.models || [];
   const predictions = comparison?.predictions || [];
+  const activeDataset = datasets.find((item) => item.dataset_id === selected) || null;
+  const activeGroupId = activeDataset?.dataset_group_id || "";
 
   return <div>
     <div className="section-head"><div><div className="section-kicker">09 / DATA & MODEL STUDIO</div><div className="section-title">Customer data workbench</div><div className="section-copy">Import a validated customer cohort, compare churn models, inspect customer-level holdout risk and run causal analysis when the required fields exist.</div></div><span className="panel-badge">CSV · XLSX · SQLITE</span></div>
@@ -136,6 +162,13 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
         <div className="panel-head"><div><div className="panel-title">Import customer dataset</div><div className="panel-subtitle">CSV or Excel workbook · maximum 10 MB and 25,000 rows</div></div><UploadCloud size={17} color="#69e1b3"/></div>
         <label className="form-label">SELECT FILE</label>
         <input className="input" type="file" accept=".csv,.xlsx" onChange={(event) => setFile(event.target.files?.[0] || null)}/>
+        <label className="form-label" style={{ marginTop: 13 }}>COLLECTION TARGET</label>
+        <select className="select" value={uploadGroupId} onChange={(event) => setUploadGroupId(event.target.value)}>
+          <option value="">Create a new collection</option>
+          {groups.map((group) => <option key={group.dataset_group_id} value={group.dataset_group_id}>{group.filename} · {group.version_count} versions</option>)}
+        </select>
+        <label className="form-label" style={{ marginTop: 12 }}>VERSION DESCRIPTION</label>
+        <input className="input" maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Monthly customer refresh — December 2026"/>
         <div className="notice" style={{ marginTop: 12 }}>
           Required columns: age, tenure_months, monthly_spend, support_tickets, engagement_score, discount_exposure, campaign_treatment and churn. A unique customer_id is generated if absent. Causal analysis additionally requires profit_12m.
         </div>
@@ -147,7 +180,7 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
         <label className="form-label">ACTIVE DATASET</label>
         <select className="select" value={selected} onChange={(event) => setSelected(event.target.value)}>
           <option value="">Select a dataset</option>
-          {datasets.map((item) => <option key={item.dataset_id} value={item.dataset_id}>{item.filename} · {Number(item.row_count).toLocaleString()} rows</option>)}
+          {datasets.map((item) => <option key={item.dataset_id} value={item.dataset_id}>{item.filename} · v{item.version_number || 1} · {Number(item.row_count).toLocaleString()} rows</option>)}
         </select>
         {overview && <div className="metric-grid" style={{ marginTop: 13, gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
           <div className="metric-card"><div className="metric-label"><Database size={12}/>Records</div><div className="metric-value">{Number(overview.dataset.row_count).toLocaleString()}</div><div className="metric-note">Validated customer rows</div></div>
@@ -182,6 +215,13 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
       {(overview.data_quality.warnings || []).map((warning: string, index: number) => <div className="notice" style={{ marginTop: 9 }} key={index}>{warning}</div>)}
       <div className="panel-subtitle" style={{ marginTop: 9 }}>Missing values imputed: No · Outliers removed: No. Review flagged records before deciding on any transformation.</div>
     </section>}
+
+    {selected && activeGroupId && <DatasetGovernance
+      groupId={activeGroupId}
+      activeDatasetId={selected}
+      refreshToken={historyRefresh}
+      onSelectVersion={setSelected}
+    />}
 
     {comparison && <>
       <div className="section-head"><div><div className="section-kicker">MODEL BENCHMARK</div><div className="section-title">Predictive model comparison</div><div className="section-copy">Three classifiers evaluated against the same stratified holdout; the best model is selected by ROC-AUC.</div></div><span className="panel-badge">BEST: {comparison.best_model.toUpperCase()}</span></div>
