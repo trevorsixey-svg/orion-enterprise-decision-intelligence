@@ -9,11 +9,12 @@ import plotly.io as pio
 import streamlit as st
 
 from orion.bayesian import compare_conversion_rates
-from orion.causal import estimate_treatment_effect
+from orion.causal import COVARIATES, estimate_treatment_effect
 from orion.data import generate_enterprise_data, generate_monthly_revenue
 from orion.forecasting import forecast_revenue
 from orion.optimisation import optimise_budget
-from orion.predictive import evaluate_churn_model
+from orion.datasets import read_customer_upload
+from orion.predictive import compare_churn_models, evaluate_churn_model
 from orion.scenarios import simulate_scenario
 from orion.storage import DecisionStore
 
@@ -516,6 +517,245 @@ def render_archive() -> None:
         st.json(STORE.get_run(selected))
 
 
+def render_data_workbench() -> None:
+    """Interactive data-quality, predictive benchmarking and causal-analysis workspace."""
+    section(
+        "09 / DATA & MODEL STUDIO",
+        "Customer data workbench",
+        "Inspect a customer cohort, review data quality, compare predictive models and run causal analysis when the required fields are available.",
+    )
+    st.markdown(
+        '<div class="notice">Uploads are processed in this Streamlit session only and are not saved to the project database. Use synthetic or authorised non-sensitive data only. Required fields are validated; no missing values are silently imputed and no outliers are automatically removed.</div>',
+        unsafe_allow_html=True,
+    )
+
+    source = st.radio(
+        "Dataset source",
+        ["Built-in synthetic cohort", "Upload CSV / XLSX"],
+        horizontal=True,
+        key="orion_workbench_source",
+    )
+    if source == "Upload CSV / XLSX":
+        uploaded = st.file_uploader(
+            "Choose a customer dataset",
+            type=["csv", "xlsx"],
+            help="Maximum 10 MB, 25,000 rows and 60 columns.",
+            key="orion_workbench_upload",
+        )
+        if uploaded is None and "orion_uploaded_customer_data" not in st.session_state:
+            st.info("Upload a CSV or XLSX customer cohort to begin. You can also switch to the built-in synthetic cohort.")
+            return
+        if uploaded is not None:
+            try:
+                uploaded_frame = read_customer_upload(uploaded.name, uploaded.getvalue())
+                st.session_state["orion_uploaded_customer_data"] = uploaded_frame
+                st.session_state["orion_uploaded_customer_name"] = uploaded.name
+            except (ValueError, UnicodeDecodeError, OSError, ImportError) as exc:
+                st.error(f"Dataset validation failed: {exc}")
+                return
+        frame = st.session_state.get("orion_uploaded_customer_data")
+        if frame is None:
+            st.info("Upload a valid customer cohort to continue.")
+            return
+        data = frame.copy()
+        dataset_name = str(st.session_state.get("orion_uploaded_customer_name", "Uploaded cohort"))
+    else:
+        data = DATA.copy()
+        dataset_name = "Built-in synthetic cohort"
+
+    signature = str(pd.util.hash_pandas_object(data, index=True).sum())
+    if st.session_state.get("orion_workbench_signature") != signature:
+        st.session_state["orion_workbench_signature"] = signature
+        st.session_state.pop("orion_workbench_models", None)
+        st.session_state.pop("orion_workbench_causal", None)
+
+    st.caption(f"Active dataset: **{dataset_name}** · {len(data):,} records · {len(data.columns)} columns")
+    numeric_columns = [
+        column for column in data.select_dtypes(include="number").columns
+        if column not in {"churn"}
+    ]
+    numeric_summary = []
+    for column in numeric_columns:
+        values = data[column].astype(float)
+        q1 = float(values.quantile(0.25))
+        q3 = float(values.quantile(0.75))
+        iqr = q3 - q1
+        outlier_count = int(((values < q1 - 1.5 * iqr) | (values > q3 + 1.5 * iqr)).sum())
+        numeric_summary.append(
+            {
+                "Field": column,
+                "Minimum": float(values.min()),
+                "Median": float(values.median()),
+                "Mean": float(values.mean()),
+                "Maximum": float(values.max()),
+                "IQR outlier flags": outlier_count,
+            }
+        )
+
+    missing = data.isna().sum()
+    missing_total = int(missing.sum())
+    duplicate_ids = (
+        int(data["customer_id"].duplicated().sum())
+        if "customer_id" in data.columns else 0
+    )
+    churn_counts = data["churn"].value_counts().sort_index()
+    minority_share = float(churn_counts.min() / len(data))
+    outlier_total = sum(item["IQR outlier flags"] for item in numeric_summary)
+
+    metrics = st.columns(4)
+    metrics[0].metric("Customer records", f"{len(data):,}")
+    metrics[1].metric("Observed churn rate", f"{data['churn'].mean():.1%}")
+    metrics[2].metric("Missing values", f"{missing_total:,}")
+    metrics[3].metric("IQR outlier flags", f"{outlier_total:,}")
+
+    quality_tab, model_tab, causal_tab, preview_tab = st.tabs(
+        ["Data quality", "Model comparison", "Causal analysis", "Preview & export"]
+    )
+    with quality_tab:
+        left, right = st.columns([1, 1.35])
+        with left:
+            outcomes = churn_counts.rename(index={0: "Retained", 1: "Churned"}).rename_axis("Customer outcome").reset_index(name="Customers")
+            chart = px.pie(
+                outcomes,
+                names="Customer outcome",
+                values="Customers",
+                hole=0.62,
+                title="Customer class balance",
+                color="Customer outcome",
+                color_discrete_map={"Retained": PALETTE["teal"], "Churned": PALETTE["gold"]},
+            )
+            chart.update_layout(template="portfolio_modern", height=330, legend_title=None)
+            st.plotly_chart(chart, use_container_width=True)
+            st.metric("Duplicate customer IDs", f"{duplicate_ids:,}")
+        with right:
+            st.markdown("#### Numeric field diagnostics")
+            st.dataframe(
+                pd.DataFrame(numeric_summary),
+                use_container_width=True,
+                hide_index=True,
+            )
+            if missing_total:
+                st.warning("Missing values were detected. Review the field-level counts below; the workbench does not impute them.")
+                st.dataframe(
+                    missing[missing > 0].rename("Missing values").reset_index(names="Field"),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            else:
+                st.success("No missing values detected in the active dataset.")
+        if minority_share < 0.10:
+            st.warning("The minority target class is below 10%. Review class-sensitive metrics and the reliability of stratified evaluation.")
+        if outlier_total:
+            st.info(f"{outlier_total:,} IQR outlier flags were detected across numeric fields. These are review flags, not automatic exclusion rules.")
+        st.caption("IQR flags may overlap across fields. No records have been removed or winsorised.")
+
+    with model_tab:
+        st.markdown("#### Predictive model benchmark")
+        st.caption("Three classifiers use the same stratified holdout. ROC-AUC is the selection criterion; inspect precision, recall and Brier score as complementary measures.")
+        if st.button("Run three-model comparison", type="primary", key="orion_workbench_run_models"):
+            with st.spinner("Training logistic regression, random forest and gradient boosting..."):
+                try:
+                    st.session_state["orion_workbench_models"] = compare_churn_models(data)
+                except ValueError as exc:
+                    st.error(f"Model comparison could not run: {exc}")
+        result = st.session_state.get("orion_workbench_models")
+        if result:
+            st.success(f"Best holdout model by ROC-AUC: {result['best_model']}")
+            st.dataframe(pd.DataFrame(result["models"]), use_container_width=True, hide_index=True)
+            left, right = st.columns([1.15, 1])
+            with left:
+                chart = px.bar(
+                    result["feature_importance"].sort_values("importance_mean"),
+                    x="importance_mean",
+                    y="feature",
+                    orientation="h",
+                    error_x="importance_std",
+                    title="Permutation feature importance",
+                )
+                chart.update_traces(marker_color=PALETTE["teal"])
+                chart.update_layout(template="portfolio_modern", height=340, xaxis_title="ROC-AUC decrease", yaxis_title=None)
+                st.plotly_chart(chart, use_container_width=True)
+            with right:
+                matrix = pd.DataFrame(
+                    result["confusion_matrix"],
+                    index=["Actual retained", "Actual churned"],
+                    columns=["Predicted retained", "Predicted churned"],
+                )
+                st.markdown("#### Confusion matrix")
+                st.dataframe(matrix, use_container_width=True)
+                st.metric("Holdout records", f"{result['holdout_rows']:,}")
+            st.download_button(
+                "Download customer-level holdout risk (CSV)",
+                result["predictions"].to_csv(index=False).encode("utf-8"),
+                file_name="orion_customer_churn_risk.csv",
+                mime="text/csv",
+                key="orion_workbench_download_predictions",
+            )
+            st.caption("Holdout predictions are model-evaluation outputs, not guaranteed future outcomes or a basis for automated adverse decisions.")
+        else:
+            st.info("Run the comparison to evaluate all three classifiers on the active cohort.")
+
+    with causal_tab:
+        st.markdown("#### Adjusted campaign treatment effect")
+        causal_required = set(COVARIATES + ["profit_12m", "campaign_treatment"])
+        missing_causal = sorted(causal_required - set(data.columns))
+        if missing_causal:
+            st.warning(f"Causal analysis is unavailable because these fields are missing: {', '.join(missing_causal)}.")
+        else:
+            st.markdown(
+                '<div class="notice">AIPW estimates require conditional exchangeability, positivity, consistency and correctly measured pre-treatment covariates. Observational data cannot establish these assumptions by itself.</div>',
+                unsafe_allow_html=True,
+            )
+            if st.button("Run cross-fitted AIPW analysis", type="primary", key="orion_workbench_run_causal"):
+                with st.spinner("Estimating treatment and outcome models and bootstrapping the interval..."):
+                    try:
+                        st.session_state["orion_workbench_causal"] = estimate_treatment_effect(data)
+                    except ValueError as exc:
+                        st.error(f"Causal analysis could not run: {exc}")
+            causal_result = st.session_state.get("orion_workbench_causal")
+            if causal_result:
+                cols = st.columns(4)
+                cols[0].metric("AIPW estimate", money(causal_result["estimate"]))
+                cols[1].metric("95% interval", f"{causal_result['ci_lower']:,.1f} to {causal_result['ci_upper']:,.1f}")
+                cols[2].metric("Naive difference", money(causal_result["naive_difference"]))
+                cols[3].metric("Maximum SMD after IPW", f"{causal_result['max_abs_smd_after_ipw']:.3f}")
+                balance = pd.DataFrame(
+                    {
+                        "Covariate": list(causal_result["smd_before"].keys()),
+                        "Before weighting": list(causal_result["smd_before"].values()),
+                        "After IPW": list(causal_result["smd_after_ipw"].values()),
+                    }
+                ).melt(id_vars="Covariate", var_name="Adjustment", value_name="Absolute SMD")
+                chart = px.bar(
+                    balance,
+                    x="Covariate",
+                    y="Absolute SMD",
+                    color="Adjustment",
+                    barmode="group",
+                    title="Covariate balance before and after weighting",
+                )
+                chart.update_layout(template="portfolio_modern", height=360)
+                st.plotly_chart(chart, use_container_width=True)
+                st.caption(
+                    f"Sample: {causal_result['sample_size']:,} · Treated: {causal_result['treated_count']:,} · "
+                    f"Control: {causal_result['control_count']:,} · Propensity clipping: {causal_result['share_clipped']:.1%}"
+                )
+
+    with preview_tab:
+        st.markdown("#### Customer cohort preview")
+        st.dataframe(data.head(100), use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download active dataset (CSV)",
+            data.to_csv(index=False).encode("utf-8"),
+            file_name="orion_active_customer_dataset.csv",
+            mime="text/csv",
+            key="orion_workbench_download_dataset",
+        )
+        st.caption("Only the first 100 records are displayed. CSV export contains the active in-session dataset.")
+
+
+
+
 with st.sidebar:
     st.markdown(
         """<div class="product-brand"><div class="product-mark">◇</div><div class="product-copy"><strong>ORION AI</strong><span>ENTERPRISE DECISION INTELLIGENCE</span></div><div class="product-index">10</div></div>""",
@@ -528,6 +768,7 @@ with st.sidebar:
         [
             "Executive Overview",
             "Predictive Intelligence",
+            "Data Workbench",
             "Causal Intelligence",
             "Forecasting",
             "Bayesian Lab",
@@ -578,6 +819,7 @@ st.markdown(
 PAGES = {
     "Executive Overview": render_overview,
     "Predictive Intelligence": render_predictive,
+    "Data Workbench": render_data_workbench,
     "Causal Intelligence": render_causal,
     "Forecasting": render_forecasting,
     "Bayesian Lab": render_bayesian,
