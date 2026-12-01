@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -1611,8 +1612,8 @@ if AUTH_REQUIRED:
 else:
     VISIBLE_PAGES = ALL_PAGES
 
-
-
+if st.session_state.get("orion_workspace_page") not in VISIBLE_PAGES:
+    st.session_state["orion_workspace_page"] = VISIBLE_PAGES[0]
 
 
 with st.sidebar:
