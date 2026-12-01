@@ -15,6 +15,7 @@ from orion.causal import COVARIATES, estimate_treatment_effect
 from orion.data import generate_enterprise_data, generate_monthly_revenue
 from orion.datasets import DatasetStore, read_customer_upload
 from orion.forecasting import forecast_revenue
+from orion.governance import GovernanceStore
 from orion.optimisation import optimise_budget
 from orion.predictive import compare_churn_models, evaluate_churn_model
 from orion.reporting import (
@@ -219,6 +220,7 @@ PALETTE = {"navy": "#15263d", "teal": "#0d9488", "cyan": "#42b7c8", "gold": "#d7
 DATA = generate_enterprise_data(n=4000, seed=42)
 REVENUE = generate_monthly_revenue(periods=72, seed=42)
 STORE = DecisionStore()
+GOVERNANCE = GovernanceStore()
 
 
 def section(kicker: str, title: str, copy: str) -> None:
@@ -246,6 +248,53 @@ def render_overview() -> None:
     columns[2].metric("Average 12-month profit", money(DATA["profit_12m"].mean()))
     columns[3].metric("Observed churn rate", f"{DATA['churn'].mean():.1%}")
     columns[4].metric("Latest monthly revenue", money(latest_revenue, compact=True))
+
+    st.markdown("### Executive decision scorecard")
+    governance_summary = GOVERNANCE.summary()
+    decision_records = STORE.list_runs(limit=200)
+    decision_counts = pd.Series(
+        [record["run_type"] for record in decision_records], dtype="object"
+    ).value_counts()
+    scorecards = st.columns(5)
+    scorecards[0].metric("Saved decisions", f"{len(decision_records):,}")
+    scorecards[1].metric("Awaiting review", f"{governance_summary['submitted']:,}")
+    scorecards[2].metric("Approved", f"{governance_summary['approved']:,}")
+    scorecards[3].metric("Rejected", f"{governance_summary['rejected']:,}")
+    scorecards[4].metric("Governance coverage", f"{governance_summary['total'] / max(len(decision_records), 1):.0%}")
+    scorecard_left, scorecard_right = st.columns([1.2, 1])
+    with scorecard_left:
+        if not decision_counts.empty:
+            run_mix = decision_counts.rename_axis("Decision workflow").reset_index(name="Saved runs")
+            chart = px.bar(
+                run_mix,
+                x="Decision workflow",
+                y="Saved runs",
+                color="Decision workflow",
+                title="Decision activity by workflow",
+            )
+            chart.update_layout(template="portfolio_modern", height=290, showlegend=False, xaxis_title=None)
+            st.plotly_chart(chart, use_container_width=True)
+        else:
+            st.info("No saved decision runs yet. Complete a scenario or optimisation to begin the decision register.")
+    with scorecard_right:
+        status_frame = pd.DataFrame(
+            [{"Review status": status.title(), "Decisions": governance_summary[status]}
+             for status in ["draft", "submitted", "approved", "rejected"]]
+        )
+        chart = px.bar(
+            status_frame,
+            x="Review status",
+            y="Decisions",
+            color="Review status",
+            title="Decision approval pipeline",
+        )
+        chart.update_layout(template="portfolio_modern", height=290, showlegend=False, xaxis_title=None)
+        st.plotly_chart(chart, use_container_width=True)
+    st.caption(
+        "Operating KPIs above are generated from a seeded synthetic cohort. "
+        "Decision and approval indicators reflect records saved in this application's SQLite database. "
+        "Governance coverage is the share of the latest 200 saved decisions with a governance record."
+    )
 
     left, right = st.columns([1.5, 1])
     with left:
@@ -514,6 +563,187 @@ def render_optimisation() -> None:
     st.plotly_chart(chart, use_container_width=True)
     st.dataframe(result["allocation"], use_container_width=True, hide_index=True)
     st.caption(f"Solver: {result['solver']} · {result['solver_status']}")
+
+
+
+def render_governance() -> None:
+    section(
+        "09 / ACCOUNTABILITY & APPROVAL",
+        "Decision governance",
+        "Assign decision ownership, submit analytical decisions for review, record approval outcomes and inspect the governance audit trail.",
+    )
+    st.markdown(
+        '<div class="notice">This portfolio workflow records names entered by users; it does not authenticate identities or enforce organisation-wide permissions. Do not treat these entries as legally binding approvals until authentication, role-based access and protected audit storage are deployed.</div>',
+        unsafe_allow_html=True,
+    )
+    decision_records = STORE.list_runs(limit=200)
+    existing = GOVERNANCE.list_records(limit=500)
+    governed_run_ids = {record["run_id"] for record in existing}
+    available = [record for record in decision_records if record["run_id"] not in governed_run_ids]
+
+    with st.expander("Register a decision for ownership and review", expanded=bool(available)):
+        if not available:
+            st.info("Every saved decision in the latest 200 records already has a governance entry, or there are no saved decisions yet. Create a scenario or optimisation first.")
+        else:
+            run_options = {record["run_id"]: record for record in available}
+            run_id = st.selectbox(
+                "Decision to register",
+                options=list(run_options),
+                format_func=lambda key: (
+                    f"{run_options[key]['title']} · {run_options[key]['run_type']} · "
+                    f"{run_options[key]['created_at'][:10]}"
+                ),
+                key="orion_governance_new_run",
+            )
+            owner_col, dept_col = st.columns(2)
+            with owner_col:
+                owner = st.text_input("Decision owner", placeholder="Responsible analyst or manager", key="orion_governance_new_owner")
+            with dept_col:
+                department = st.text_input("Department / business unit", placeholder="e.g. Finance, Marketing, Operations", key="orion_governance_new_department")
+            if st.button("Create governance record", type="primary", key="orion_governance_create"):
+                try:
+                    record = GOVERNANCE.create(run_id, owner, department)
+                    st.success(f"Governance record created for {record['run_id'][:8]}.")
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+
+    records = GOVERNANCE.list_records(limit=500)
+    summary = GOVERNANCE.summary()
+    metrics = st.columns(5)
+    metrics[0].metric("Governed decisions", summary["total"])
+    metrics[1].metric("Draft", summary["draft"])
+    metrics[2].metric("Awaiting review", summary["submitted"])
+    metrics[3].metric("Approved", summary["approved"])
+    metrics[4].metric("Rejected", summary["rejected"])
+
+    st.markdown("#### Decision register")
+    if not records:
+        st.info("No governance records yet. Register a saved scenario or optimisation above.")
+        return
+
+    status_filter = st.selectbox(
+        "Filter approval status",
+        ["All", "draft", "submitted", "approved", "rejected"],
+        key="orion_governance_status_filter",
+    )
+    visible = records if status_filter == "All" else [
+        record for record in records if record["status"] == status_filter
+    ]
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Decision": item["decision_title"],
+                    "Workflow": item["run_type"],
+                    "Owner": item["owner"],
+                    "Department": item["department"],
+                    "Status": item["status"].title(),
+                    "Submitted by": item["submitted_by"] or "—",
+                    "Reviewer": item["reviewer"] or "—",
+                    "Last updated (UTC)": item["updated_at"],
+                }
+                for item in visible
+            ]
+        ),
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    record_options = {item["governance_id"]: item for item in visible}
+    if not record_options:
+        st.info("No records match this status filter.")
+        return
+    selected_id = st.selectbox(
+        "Inspect a decision",
+        options=list(record_options),
+        format_func=lambda key: (
+            f"{record_options[key]['decision_title']} · "
+            f"{record_options[key]['status'].upper()} · "
+            f"{record_options[key]['owner']}"
+        ),
+        key="orion_governance_selected",
+    )
+    selected = record_options[selected_id]
+    st.markdown("#### Ownership and review actions")
+    st.caption(f"Decision run: {selected['run_id']} · Created: {selected['created_at']}")
+    with st.expander("Update owner or department", expanded=False):
+        assign_left, assign_right = st.columns(2)
+        with assign_left:
+            new_owner = st.text_input("Owner", value=selected["owner"], key=f"orion_owner_{selected_id}")
+        with assign_right:
+            new_department = st.text_input("Department", value=selected["department"], key=f"orion_dept_{selected_id}")
+        assignment_actor = st.text_input("Updated by", placeholder="Your name", key=f"orion_assignment_actor_{selected_id}")
+        if st.button("Save assignment", key=f"orion_assignment_save_{selected_id}"):
+            try:
+                GOVERNANCE.update_assignment(selected_id, new_owner, new_department, assignment_actor)
+                st.success("Decision assignment updated.")
+                st.rerun()
+            except ValueError as exc:
+                st.error(str(exc))
+
+    action_options = {
+        "draft": ["submitted"],
+        "submitted": ["approved", "rejected"],
+        "rejected": ["draft"],
+        "approved": [],
+    }[selected["status"]]
+    if action_options:
+        target = st.selectbox(
+            "Next workflow status",
+            action_options,
+            format_func=lambda value: value.title(),
+            key=f"orion_governance_target_{selected_id}",
+        )
+        actor = st.text_input(
+            "Action performed by",
+            placeholder="Enter reviewer / submitter name",
+            key=f"orion_governance_actor_{selected_id}",
+        )
+        review_note = st.text_area(
+            "Review note / rationale",
+            placeholder="Record why the decision is being submitted, approved, rejected or returned for revision.",
+            max_chars=1000,
+            key=f"orion_governance_note_{selected_id}",
+        )
+        if st.button(
+            f"Record {target.title()}",
+            type="primary",
+            key=f"orion_governance_transition_{selected_id}",
+        ):
+            try:
+                GOVERNANCE.transition(selected_id, target, actor, review_note)
+                st.success(f"Decision status updated to {target}.")
+                st.rerun()
+            except ValueError as exc:
+                st.error(str(exc))
+    else:
+        st.success("This decision is approved and locked against reassignment or further status changes.")
+
+    if selected["review_note"]:
+        st.markdown("#### Latest review rationale")
+        st.info(selected["review_note"])
+
+    st.markdown("#### Governance audit trail")
+    events = GOVERNANCE.list_events(selected_id, limit=200)
+    if events:
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Action": event["action"].replace("_", " ").title(),
+                        "Actor (self-reported)": event["actor"],
+                        "Occurred (UTC)": event["occurred_at"],
+                        "Details": json.dumps(event["details"], sort_keys=True),
+                    }
+                    for event in events
+                ]
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.info("No audit events are recorded for this decision.")
 
 
 def render_archive() -> None:
@@ -1326,6 +1556,7 @@ with st.sidebar:
             "Scenario Studio",
             "Optimisation Engine",
             "Decision Archive",
+            "Decision Governance",
         ],
         label_visibility="collapsed",
         key="orion_workspace_page",
@@ -1378,6 +1609,7 @@ PAGES = {
     "Scenario Studio": render_scenarios,
     "Optimisation Engine": render_optimisation,
     "Decision Archive": render_archive,
+    "Decision Governance": render_governance,
 }
 PAGES[page]()
 
