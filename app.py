@@ -1535,6 +1535,84 @@ def render_data_workbench() -> None:
         st.caption("Only the first 100 records are displayed. CSV export contains the active in-session dataset.")
 
 
+# Optional OIDC sign-in and role-based navigation.
+# Enable only after configuring Streamlit's [auth] secrets and [orion.users] allowlist.
+ORION_CONFIG = st.secrets.get("orion", {})
+AUTH_REQUIRED = str(
+    os.getenv("ORION_REQUIRE_LOGIN", ORION_CONFIG.get("require_login", False))
+).strip().lower() in {"1", "true", "yes"}
+ALL_PAGES = [
+    "Executive Overview",
+    "Predictive Intelligence",
+    "Data Workbench",
+    "Causal Intelligence",
+    "Forecasting",
+    "Bayesian Lab",
+    "Scenario Studio",
+    "Optimisation Engine",
+    "Decision Archive",
+    "Decision Governance",
+]
+ROLE_PAGES = {
+    "admin": ALL_PAGES,
+    "analyst": [
+        "Executive Overview", "Predictive Intelligence", "Data Workbench",
+        "Causal Intelligence", "Forecasting", "Bayesian Lab",
+        "Scenario Studio", "Optimisation Engine", "Decision Archive",
+    ],
+    "approver": [
+        "Executive Overview", "Decision Archive", "Decision Governance",
+    ],
+    "viewer": ["Executive Overview", "Decision Archive"],
+}
+
+CURRENT_IDENTITY = {
+    "email": "portfolio-demo@orion.local",
+    "role": "admin",
+    "organization": "Portfolio demonstration",
+}
+
+if AUTH_REQUIRED:
+    if not st.user.is_logged_in:
+        st.markdown(
+            """
+            <div class="hero">
+              <div class="eyebrow">SECURE WORKSPACE · ORION AI</div>
+              <h1>Sign in to your decision workspace</h1>
+              <p>Use your organisation's configured identity provider to access authorised analytics and governance workspaces.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.button("Continue with organisation sign-in", type="primary", on_click=st.login)
+        st.caption("Access is restricted to email addresses explicitly assigned in the ORION user allowlist.")
+        st.stop()
+
+    signed_in_email = str(st.user.get("email", "")).strip().lower()
+    user_directory = ORION_CONFIG.get("users", {})
+    configured_user = user_directory.get(signed_in_email)
+    if not isinstance(configured_user, dict):
+        st.error("Your identity is authenticated, but this account has not been assigned access to ORION AI.")
+        st.button("Sign out", on_click=st.logout)
+        st.stop()
+
+    assigned_role = str(configured_user.get("role", "")).strip().lower()
+    if assigned_role not in ROLE_PAGES:
+        st.error("Your ORION account has an invalid role assignment. Contact the workspace administrator.")
+        st.button("Sign out", on_click=st.logout)
+        st.stop()
+
+    CURRENT_IDENTITY = {
+        "email": signed_in_email,
+        "role": assigned_role,
+        "organization": str(configured_user.get("organization", "Unassigned organisation")),
+    }
+    VISIBLE_PAGES = ROLE_PAGES[assigned_role]
+else:
+    VISIBLE_PAGES = ALL_PAGES
+
+
+
 
 
 with st.sidebar:
@@ -1546,18 +1624,7 @@ with st.sidebar:
     st.divider()
     page = st.radio(
         "Workspace",
-        [
-            "Executive Overview",
-            "Predictive Intelligence",
-            "Data Workbench",
-            "Causal Intelligence",
-            "Forecasting",
-            "Bayesian Lab",
-            "Scenario Studio",
-            "Optimisation Engine",
-            "Decision Archive",
-            "Decision Governance",
-        ],
+        VISIBLE_PAGES,
         label_visibility="collapsed",
         key="orion_workspace_page",
     )
@@ -1567,6 +1634,12 @@ with st.sidebar:
     st.markdown("**Analytics:** local execution")
     st.markdown("**Persistence:** SQLite")
     st.caption("No paid API key required.")
+    if AUTH_REQUIRED:
+        st.divider()
+        st.caption("SIGNED-IN WORKSPACE")
+        st.markdown(f"**{CURRENT_IDENTITY['email']}**")
+        st.caption(f"{CURRENT_IDENTITY['organization']} · {CURRENT_IDENTITY['role'].title()}")
+        st.button("Sign out", use_container_width=True, on_click=st.logout, key="orion_sign_out")
 
 st.markdown(
     """<div class="product-topbar">
