@@ -279,6 +279,62 @@ def preview_dataset(dataset_id: str, limit: int = 20) -> dict:
 @app.get("/datasets/{dataset_id}/overview")
 def dataset_overview(dataset_id: str) -> dict:
     metadata, frame = _load_dataset(dataset_id)
+    numeric_columns = [
+        column
+        for column in [
+            "age",
+            "tenure_months",
+            "monthly_spend",
+            "support_tickets",
+            "engagement_score",
+            "profit_12m",
+        ]
+        if column in frame.columns
+    ]
+    numeric_summary = []
+    for column in numeric_columns:
+        values = frame[column].astype(float)
+        q1 = float(values.quantile(0.25))
+        q3 = float(values.quantile(0.75))
+        iqr = q3 - q1
+        lower_fence = q1 - 1.5 * iqr
+        upper_fence = q3 + 1.5 * iqr
+        numeric_summary.append(
+            {
+                "column": column,
+                "minimum": float(values.min()),
+                "median": float(values.median()),
+                "mean": float(values.mean()),
+                "maximum": float(values.max()),
+                "iqr_outlier_count": int(((values < lower_fence) | (values > upper_fence)).sum()),
+            }
+        )
+
+    churn_counts = frame["churn"].value_counts().sort_index()
+    churn_distribution = [
+        {
+            "class": "Churned" if int(label) == 1 else "Retained",
+            "count": int(count),
+            "share": float(count / len(frame)),
+        }
+        for label, count in churn_counts.items()
+    ]
+    missing_by_column = {
+        str(column): int(count)
+        for column, count in frame.isna().sum().items()
+        if int(count) > 0
+    }
+    minority_share = float(churn_counts.min() / len(frame))
+    quality_warnings = []
+    if minority_share < 0.10:
+        quality_warnings.append(
+            "The minority churn class is below 10%; inspect stratification and class-sensitive metrics."
+        )
+    if any(item["iqr_outlier_count"] > 0 for item in numeric_summary):
+        quality_warnings.append(
+            "IQR outliers were detected. Review their context; they have not been removed or winsorised."
+        )
+
     return {
         "dataset": metadata,
         "churn_rate": float(frame["churn"].mean()),
@@ -290,6 +346,17 @@ def dataset_overview(dataset_id: str) -> dict:
         "causal_ready": set(COVARIATES + ["profit_12m", "campaign_treatment"]).issubset(
             frame.columns
         ),
+        "data_quality": {
+            "rows": int(len(frame)),
+            "columns": int(len(frame.columns)),
+            "missing_values_by_column": missing_by_column,
+            "duplicate_customer_ids": int(frame["customer_id"].duplicated().sum()),
+            "churn_distribution": churn_distribution,
+            "numeric_summary": numeric_summary,
+            "warnings": quality_warnings,
+            "outliers_removed": False,
+            "missing_values_imputed": False,
+        },
         "data_source": "uploaded_dataset",
     }
 
