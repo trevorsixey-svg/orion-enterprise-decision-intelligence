@@ -15,7 +15,15 @@ from orion.datasets import DatasetStore, read_customer_upload
 from orion.forecasting import forecast_revenue
 from orion.optimisation import optimise_budget
 from orion.predictive import compare_churn_models, evaluate_churn_model
-from orion.reporting import build_analysis_workbook, build_executive_html_report
+from orion.reporting import (
+    build_analysis_workbook,
+    build_decision_archive_html_report,
+    build_decision_archive_workbook,
+    build_executive_html_report,
+    decision_optimisation_rows,
+    decision_scenario_comparison_rows,
+    summarise_decision_runs,
+)
 from orion.scenarios import simulate_scenario
 from orion.storage import DecisionStore
 
@@ -507,15 +515,152 @@ def render_optimisation() -> None:
 
 
 def render_archive() -> None:
-    section("08 / DECISION ARCHIVE", "Saved decision runs", "Review scenario simulations and optimisation runs saved to the local SQLite archive.")
-    records = STORE.list_runs(limit=100)
+    section(
+        "08 / DECISION GOVERNANCE",
+        "Decision archive",
+        "Search, compare and export historical scenario simulations, optimisation runs and analytical decisions.",
+    )
+    records = STORE.list_runs(limit=200)
     if not records:
         st.info("No saved decision runs yet. Run a scenario or optimisation first.")
         return
-    st.dataframe(pd.DataFrame(records), use_container_width=True, hide_index=True)
-    selected = st.selectbox("Select a run identifier", [record["run_id"] for record in records])
-    if st.button("View selected run"):
-        st.json(STORE.get_run(selected))
+
+    all_types = sorted({str(record["run_type"]) for record in records})
+    filter_left, filter_middle, filter_right = st.columns([1.2, 1, 1.4])
+    with filter_left:
+        search = st.text_input(
+            "Search title or run ID",
+            placeholder="Search decision history...",
+            key="orion_archive_search",
+        )
+    with filter_middle:
+        selected_type = st.selectbox(
+            "Run type",
+            ["All"] + all_types,
+            key="orion_archive_type",
+        )
+    dates = pd.to_datetime([record["created_at"] for record in records], utc=True).date
+    with filter_right:
+        selected_dates = st.date_input(
+            "Created between",
+            value=(min(dates), max(dates)),
+            key="orion_archive_dates",
+        )
+
+    filtered = records
+    if selected_type != "All":
+        filtered = [record for record in filtered if record["run_type"] == selected_type]
+    if search.strip():
+        term = search.strip().lower()
+        filtered = [
+            record for record in filtered
+            if term in str(record["title"]).lower() or term in str(record["run_id"]).lower()
+        ]
+    if isinstance(selected_dates, tuple) and len(selected_dates) == 2:
+        start_date, end_date = selected_dates
+        filtered = [
+            record for record in filtered
+            if start_date <= pd.to_datetime(record["created_at"], utc=True).date() <= end_date
+        ]
+
+    filtered_details = [
+        detail for detail in (STORE.get_run(record["run_id"]) for record in filtered)
+        if detail is not None
+    ]
+    summary = summarise_decision_runs(filtered_details)
+    scenario_rows = decision_scenario_comparison_rows(filtered_details)
+    optimisation_rows = decision_optimisation_rows(filtered_details)
+
+    kpis = st.columns(4)
+    kpis[0].metric("Matching decisions", f"{len(filtered_details):,}")
+    kpis[1].metric("Scenario records", f"{sum(record['run_type'] in {'scenario', 'scenario_comparison'} for record in filtered_details):,}")
+    kpis[2].metric("Optimisation runs", f"{sum(record['run_type'] == 'optimisation' for record in filtered_details):,}")
+    kpis[3].metric("Available history", f"{len(records):,}")
+
+    if not filtered_details:
+        st.warning("No decision runs match these filters. Adjust the search, type or date range.")
+        return
+
+    st.markdown("#### Historical decision register")
+    st.dataframe(summary, use_container_width=True, hide_index=True)
+    st.caption("The archive stores run metadata and analytical outputs. It does not contain uploaded raw customer records unless explicitly included in a separate report export.")
+
+    if not scenario_rows.empty:
+        st.markdown("#### Scenario comparison")
+        st.caption("Compare median outcomes and uncertainty ranges. Compare runs only when their horizons, simulation counts, data and assumptions are sufficiently aligned.")
+        st.dataframe(scenario_rows, use_container_width=True, hide_index=True)
+        if len(scenario_rows) > 1:
+            comparison_chart = px.bar(
+                scenario_rows,
+                x="Scenario",
+                y="Median profit",
+                color="Scenario",
+                error_y=scenario_rows["P90 profit"] - scenario_rows["Median profit"],
+                error_y_minus=scenario_rows["Median profit"] - scenario_rows["P10 profit"],
+                title="Scenario cumulative profit · median and 10th–90th percentile",
+            )
+            comparison_chart.update_layout(
+                template="portfolio_modern",
+                height=390,
+                showlegend=False,
+                xaxis_title=None,
+                yaxis_title="Cumulative profit ($)",
+            )
+            st.plotly_chart(comparison_chart, use_container_width=True)
+
+    if not optimisation_rows.empty:
+        st.markdown("#### Optimisation allocation history")
+        st.dataframe(optimisation_rows, use_container_width=True, hide_index=True)
+
+    st.markdown("#### Export selected decision history")
+    selected_ids = st.multiselect(
+        "Choose decision runs to include",
+        options=[record["run_id"] for record in filtered_details],
+        format_func=lambda run_id: next(
+            f"{record['title']} · {record['run_type']} · {record['created_at'][:10]}"
+            for record in filtered_details if record["run_id"] == run_id
+        ),
+        key="orion_archive_export_selection",
+    )
+    if selected_ids:
+        selected_details = [
+            detail for detail in (STORE.get_run(run_id) for run_id in selected_ids)
+            if detail is not None
+        ]
+        workbook = build_decision_archive_workbook(selected_details)
+        html_report = build_decision_archive_html_report(selected_details)
+        export_left, export_right = st.columns(2)
+        with export_left:
+            st.download_button(
+                "Download archive Excel workbook",
+                workbook,
+                file_name="orion_decision_archive.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key="orion_archive_download_xlsx",
+            )
+        with export_right:
+            st.download_button(
+                "Download executive archive report",
+                html_report.encode("utf-8"),
+                file_name="orion_decision_archive_report.html",
+                mime="text/html",
+                use_container_width=True,
+                key="orion_archive_download_html",
+            )
+        detail_ids = [record["run_id"] for record in selected_details]
+        selected_detail_id = st.selectbox(
+            "Inspect selected run details",
+            options=detail_ids,
+            format_func=lambda run_id: next(
+                record["title"] for record in selected_details if record["run_id"] == run_id
+            ),
+            key="orion_archive_detail_selection",
+        )
+        with st.expander("Open full saved decision payload"):
+            st.json(STORE.get_run(selected_detail_id))
+    else:
+        st.info("Select one or more records to generate an Excel workbook and executive archive report.")
 
 
 def render_data_workbench() -> None:
