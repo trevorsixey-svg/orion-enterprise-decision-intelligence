@@ -708,7 +708,6 @@ def render_data_workbench() -> None:
             st.info("At least two numeric fields are required for the interactive scatter explorer.")
 
     with quality_tab:
-    with quality_tab:
         left, right = st.columns([1, 1.35])
         with left:
             outcomes = churn_counts.rename(index={0: "Retained", 1: "Churned"}).rename_axis("Customer outcome").reset_index(name="Customers")
