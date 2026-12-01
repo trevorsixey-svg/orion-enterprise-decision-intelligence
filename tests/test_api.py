@@ -135,7 +135,47 @@ def test_dataset_upload_preview_model_comparison_and_delete(tmp_path, monkeypatc
     assert uploaded.status_code == 200
     metadata = uploaded.json()
     dataset_id = metadata["dataset_id"]
+    dataset_group_id = metadata["dataset_group_id"]
     assert metadata["row_count"] == 420
+    assert metadata["version_number"] == 1
+    assert metadata["content_sha256"]
+    assert metadata["schema_sha256"]
+
+    groups = client.get("/datasets/groups").json()
+    assert len(groups) == 1
+    assert groups[0]["version_count"] == 1
+    first_versions = client.get(f"/datasets/groups/{dataset_group_id}/versions").json()
+    assert len(first_versions) == 1
+    assert first_versions[0]["version_number"] == 1
+
+    changed_frame = frame.copy()
+    changed_frame["monthly_spend"] = changed_frame["monthly_spend"] * 1.02
+    second_upload = client.post(
+        "/datasets/upload",
+        data={
+            "dataset_group_id": dataset_group_id,
+            "description": "Monthly refresh",
+        },
+        files={
+            "file": (
+                "orion_customers.csv",
+                BytesIO(changed_frame.to_csv(index=False).encode("utf-8")),
+                "text/csv",
+            )
+        },
+    )
+    assert second_upload.status_code == 200
+    second_metadata = second_upload.json()
+    assert second_metadata["version_number"] == 2
+    assert second_metadata["content_sha256"] != metadata["content_sha256"]
+    version_history = client.get(
+        f"/datasets/groups/{dataset_group_id}/versions"
+    ).json()
+    assert [item["version_number"] for item in version_history] == [2, 1]
+    audit_history = client.get(
+        f"/datasets/groups/{dataset_group_id}/audit"
+    ).json()
+    assert [item["action"] for item in audit_history] == ["version_created", "dataset_created"]
 
     preview = client.get(f"/datasets/{dataset_id}/preview?limit=7")
     assert preview.status_code == 200
