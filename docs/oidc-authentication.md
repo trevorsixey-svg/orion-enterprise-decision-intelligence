@@ -33,7 +33,7 @@ For local development, use http://localhost:8501/oauth2callback as the redirect 
 Copy and complete the following in the app's Secrets settings. Never commit actual credentials.
 
     [auth]
-    redirect_uri = "https://YOUR-ORION-APP.streamlit.app/oauth2callback"
+    redirect_uri = "https://orion-enterprise-decision-intelligence-uvgg9dazrf2mgpfxfzdyrq.streamlit.app/oauth2callback"
     cookie_secret = "REPLACE_WITH_A_LONG_RANDOM_SECRET"
     client_id = "YOUR_GOOGLE_OIDC_CLIENT_ID"
     client_secret = "YOUR_GOOGLE_OIDC_CLIENT_SECRET"
@@ -63,4 +63,4 @@ Roles are configured by an administrator in Streamlit Secrets. There is no self-
 
 ## Dependency
 
-The app requires streamlit[auth]>=1.42,<2 for native OIDC support. The auth extra installs Authlib.
+The app requires streamlit[auth]>=1.66.0,<2 for native OIDC support. The auth extra installs Authlib.
