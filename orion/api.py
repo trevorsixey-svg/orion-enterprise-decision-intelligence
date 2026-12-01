@@ -5,8 +5,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
+import pandas as pd
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse, Response
 
 from orion.bayesian import compare_conversion_rates
 from orion.causal import COVARIATES, estimate_treatment_effect
@@ -16,6 +18,12 @@ from orion.forecasting import forecast_revenue
 from orion.governance import GovernanceStore
 from orion.optimisation import optimise_budget
 from orion.predictive import compare_churn_models, evaluate_churn_model
+from orion.reporting import (
+    build_analysis_workbook,
+    build_decision_archive_html_report,
+    build_decision_archive_workbook,
+    build_executive_html_report,
+)
 from orion.scenarios import simulate_scenario
 from orion.schemas import (
     BayesianRequest,
@@ -82,6 +90,39 @@ def overview() -> dict:
         "campaign_treatment_rate": float(data["campaign_treatment"].mean()),
         "latest_monthly_revenue": float(revenue["revenue"].iloc[-1]),
         "data_source": "seeded_synthetic",
+    }
+
+
+def _quartile_segment_summary(data, column: str, label: str) -> list[dict]:
+    """Summarise customer outcomes across reproducible value/tenure quartiles."""
+    segment_codes = pd.qcut(data[column].astype(float), q=4, labels=False, duplicates="drop")
+    frame = data.assign(segment=segment_codes)
+    rows = []
+    for code, group in frame.groupby("segment", observed=True):
+        if pd.isna(code):
+            continue
+        rows.append(
+            {
+                "segment": f"{label} Q{int(code) + 1}",
+                "customers": int(len(group)),
+                "churn_rate": float(group["churn"].mean()),
+                "average_monthly_spend": float(group["monthly_spend"].mean()),
+                "average_12m_profit": float(group["profit_12m"].mean()),
+                "average_tenure_months": float(group["tenure_months"].mean()),
+            }
+        )
+    return rows
+
+
+@app.get("/segments")
+def customer_segments() -> dict:
+    """Return descriptive customer cohort summaries for the executive dashboard."""
+    data = _enterprise_data()
+    return {
+        "tenure_segments": _quartile_segment_summary(data, "tenure_months", "Tenure"),
+        "spend_segments": _quartile_segment_summary(data, "monthly_spend", "Spend"),
+        "data_source": "seeded_synthetic",
+        "method": "Within-cohort quartiles; descriptive summaries, not causal effects.",
     }
 
 
@@ -523,3 +564,161 @@ def delete_dataset(dataset_id: str) -> dict:
     if not dataset_store.delete_dataset(dataset_id):
         raise HTTPException(status_code=404, detail="Dataset not found.")
     return {"deleted": True, "dataset_id": dataset_id}
+
+
+def _dataset_executive_report_context(dataset_id: str) -> dict:
+    """Build privacy-conscious executive report inputs for one stored dataset."""
+    metadata, frame = _load_dataset(dataset_id)
+    overview_result = dataset_overview(dataset_id)
+    quality = overview_result["data_quality"]
+    quality_rows = [
+        {"Category": "Dataset", "Metric": "Rows", "Value": quality["rows"]},
+        {"Category": "Dataset", "Metric": "Columns", "Value": quality["columns"]},
+        {
+            "Category": "Dataset",
+            "Metric": "Duplicate customer IDs",
+            "Value": quality["duplicate_customer_ids"],
+        },
+        {
+            "Category": "Dataset",
+            "Metric": "Missing values",
+            "Value": sum(quality["missing_values_by_column"].values()),
+        },
+        {
+            "Category": "Target",
+            "Metric": "Churn rate",
+            "Value": overview_result["churn_rate"],
+        },
+    ]
+    for column, count in quality["missing_values_by_column"].items():
+        quality_rows.append(
+            {"Category": "Missingness", "Metric": column, "Value": count}
+        )
+    for item in quality["churn_distribution"]:
+        quality_rows.append(
+            {
+                "Category": "Churn distribution",
+                "Metric": item["class"],
+                "Value": item["count"],
+            }
+        )
+    for item in quality["numeric_summary"]:
+        quality_rows.append(
+            {
+                "Category": "Numeric diagnostics",
+                "Metric": f"{item['column']} · IQR outlier flags",
+                "Value": item["iqr_outlier_count"],
+            }
+        )
+
+    try:
+        comparison = compare_churn_models(frame)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    model_result = {
+        "models": comparison["models"],
+        "feature_importance": comparison["feature_importance"],
+    }
+    headline_metrics = {
+        "Customer records": int(len(frame)),
+        "Average monthly spend": overview_result["average_monthly_spend"],
+        "Average tenure (months)": overview_result["average_tenure_months"],
+        "Average engagement": overview_result["average_engagement"],
+        "Observed churn rate": overview_result["churn_rate"],
+        "Retained customers": overview_result["retained_customers"],
+        "Churned customers": overview_result["churned_customers"],
+        "Best-performing model": comparison["best_model"],
+        "Holdout ROC-AUC": comparison["best_metrics"]["roc_auc"],
+        "Holdout average precision": comparison["best_metrics"]["average_precision"],
+        "Holdout Brier score": comparison["best_metrics"]["brier_score"],
+    }
+
+    causal_result = None
+    if overview_result["causal_ready"]:
+        try:
+            estimated = estimate_treatment_effect(frame)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        causal_result = {
+            key: value for key, value in estimated.items() if key != "pseudo_outcomes"
+        }
+        headline_metrics["AIPW treatment-effect estimate"] = causal_result["estimate"]
+        headline_metrics["AIPW 95% confidence interval"] = (
+            f"{causal_result['ci_lower']:.3f} to {causal_result['ci_upper']:.3f}"
+        )
+
+    return {
+        "dataset_name": metadata["filename"],
+        "dataset": frame,
+        "quality_summary": pd.DataFrame(quality_rows),
+        "headline_metrics": headline_metrics,
+        "model_result": model_result,
+        "causal_result": causal_result,
+    }
+
+
+@app.get("/reports/datasets/{dataset_id}/executive.xlsx")
+def dataset_executive_workbook(dataset_id: str) -> Response:
+    report = _dataset_executive_report_context(dataset_id)
+    content = build_analysis_workbook(**report)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="orion_dataset_executive_report.xlsx"'},
+    )
+
+
+@app.get("/reports/datasets/{dataset_id}/executive.html")
+def dataset_executive_html(dataset_id: str) -> HTMLResponse:
+    report = _dataset_executive_report_context(dataset_id)
+    content = build_executive_html_report(
+        dataset_name=report["dataset_name"],
+        headline_metrics=report["headline_metrics"],
+        quality_summary=report["quality_summary"],
+        model_result=report["model_result"],
+        causal_result=report["causal_result"],
+    )
+    return HTMLResponse(
+        content=content,
+        headers={"Content-Disposition": 'attachment; filename="orion_dataset_executive_report.html"'},
+    )
+
+
+def _selected_decision_records(payload: dict) -> list[dict]:
+    raw_ids = payload.get("run_ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        raise HTTPException(status_code=422, detail="Select at least one decision run to export.")
+    if len(raw_ids) > 200:
+        raise HTTPException(status_code=422, detail="A maximum of 200 decision runs can be exported.")
+    run_ids = list(dict.fromkeys(str(value).strip() for value in raw_ids if str(value).strip()))
+    if not run_ids:
+        raise HTTPException(status_code=422, detail="No valid decision run identifiers were supplied.")
+    records = []
+    for run_id in run_ids:
+        record = store.get_run(run_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail=f"Decision run not found: {run_id}")
+        records.append(record)
+    return records
+
+
+@app.post("/reports/decision-archive.xlsx")
+def decision_archive_workbook(payload: dict) -> Response:
+    records = _selected_decision_records(payload)
+    content = build_decision_archive_workbook(records)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="orion_decision_archive.xlsx"'},
+    )
+
+
+@app.post("/reports/decision-archive.html")
+def decision_archive_html(payload: dict) -> HTMLResponse:
+    records = _selected_decision_records(payload)
+    content = build_decision_archive_html_report(records)
+    return HTMLResponse(
+        content=content,
+        headers={"Content-Disposition": 'attachment; filename="orion_decision_archive.html"'},
+    )

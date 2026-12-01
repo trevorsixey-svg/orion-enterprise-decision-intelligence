@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AlertCircle, CheckCircle2, Database, Download, FileSpreadsheet, Play, RefreshCw, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
+import { Activity, AlertCircle, CheckCircle2, Database, Download, FileSpreadsheet, FileText, Play, RefreshCw, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { apiRequest } from "@/lib/api";
 import DatasetGovernance from "@/components/DatasetGovernance";
@@ -142,6 +142,33 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
     finally { setBusy(false); }
   }
 
+  async function downloadExecutiveReport(format: "xlsx" | "html") {
+    if (!selected) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(
+        "/api/backend/reports/datasets/" + encodeURIComponent(selected) + "/executive." + format,
+        { cache: "no-store" }
+      );
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.detail || payload.error || "The executive report could not be generated.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = format === "xlsx" ? "orion_dataset_executive_report.xlsx" : "orion_dataset_executive_report.html";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setNotice("Summary-only executive " + format.toUpperCase() + " report generated. Raw customer rows are excluded.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Executive report generation failed.");
+    } finally { setBusy(false); }
+  }
+
   const models = comparison?.models || [];
   const predictions = comparison?.predictions || [];
   const activeDataset = datasets.find((item) => item.dataset_id === selected) || null;
@@ -189,9 +216,12 @@ export default function DataWorkbench({ onRunsChanged }: { onRunsChanged?: () =>
         <div style={{ display: "flex", gap: 8, marginTop: 13, flexWrap: "wrap" }}>
           <button className="action-button" onClick={compareModels} disabled={busy || !selected}><Play size={12}/>Compare models</button>
           <button className="ghost-button" onClick={runCausal} disabled={busy || !selected || !overview?.causal_ready}><ShieldCheck size={12}/>Run AIPW</button>
-          <button className="ghost-button" onClick={deleteDataset} disabled={busy || !selected}><Trash2 size={12}/>Delete dataset</button>
+          <button className="ghost-button" onClick={() => void downloadExecutiveReport("html")} disabled={busy || !selected}><FileText size={12}/>Executive HTML</button>
+          <button className="ghost-button" onClick={() => void downloadExecutiveReport("xlsx")} disabled={busy || !selected}><FileSpreadsheet size={12}/>Executive Excel</button>
+          <button className="ghost-button" onClick={deleteDataset} disabled={busy || !selected}><Trash2 size={12}/>Delete version</button>
         </div>
         {overview && !overview.causal_ready && <div className="panel-subtitle" style={{ marginTop: 9 }}>AIPW is unavailable: add profit_12m to this dataset to enable causal analysis.</div>}
+        {overview && <div className="panel-subtitle" style={{ marginTop: 9 }}>Executive reports include summary metrics, quality diagnostics and model benchmarking. Raw customer records are never included.</div>}
       </section>
     </div>
 

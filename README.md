@@ -21,7 +21,7 @@ It is designed as a reproducible engineering demonstrator: the included enterpri
 
 | Module | Capability |
 |---|---|
-| Executive Intelligence | Enterprise KPIs, operating signals and decision context |
+| Executive Intelligence | Enterprise KPIs, tenure/spend cohort insights and decision context |
 | Predictive Intelligence | Churn-risk classification, model evaluation and feature importance |
 | Data Workbench | Validated CSV/XLSX customer imports, dataset library, three-model comparison and customer-level holdout risk |
 | Causal Intelligence | Cross-fitted augmented inverse-probability weighting (AIPW), confidence intervals and covariate balance |
@@ -29,7 +29,8 @@ It is designed as a reproducible engineering demonstrator: the included enterpri
 | Bayesian Lab | Beta-binomial conversion comparison and posterior probability of improvement |
 | Scenario Studio | Side-by-side downside, base and upside Monte Carlo comparisons |
 | Optimisation Engine | Linear-programming resource allocation with editable channel returns and share bounds |
-| Decision Archive | SQLite persistence for scenario and optimisation runs |
+| Decision Archive | Searchable SQLite decision history, comparisons and downloadable reports |
+| Decision Governance | Decision ownership, submit/review workflow and auditable status history |
 
 
 
@@ -47,6 +48,8 @@ The API supports:
 Scenario comparisons include median, 10th-percentile and 90th-percentile revenue/profit outcomes and the simulated probability of positive cumulative profit. Compare results only when underlying data, assumptions, horizon and simulation settings are sufficiently aligned.
 
 ## Reporting, interactive analytics and dataset management
+
+The Next.js frontend now exposes downloadable summary-only HTML and Excel executive reports for saved datasets, plus selected decision-archive exports. Decision governance is available as a visible workflow workspace for registering runs, assigning owners, submitting decisions and recording review events. Governance actor names remain self-reported in this unauthenticated portfolio demonstrator.
 
 The Streamlit Data Workbench includes an interactive scatter/segment explorer, field-level quality diagnostics, an explicit local SQLite dataset library, and downloadable executive reporting.
 
@@ -150,6 +153,7 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 |---|---|---|
 | GET | /health | Service health |
 | GET | /overview | Executive KPIs |
+| GET | /segments | Tenure and spend cohort summaries |
 | GET | /predictive | Churn model metrics and feature importance |
 | GET | /causal | AIPW treatment-effect estimate |
 | GET | /forecast | Revenue forecast and holdout metrics |
@@ -157,6 +161,15 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | POST | /optimise | Constrained resource allocation |
 | GET | /runs | Recent saved decision runs |
 | GET | /runs/{run_id} | Retrieve one saved run |
+| GET | /reports/datasets/{dataset_id}/executive.xlsx | Summary-only dataset executive workbook |
+| GET | /reports/datasets/{dataset_id}/executive.html | Summary-only dataset executive HTML report |
+| POST | /reports/decision-archive.xlsx | Export selected decision runs to Excel |
+| POST | /reports/decision-archive.html | Export selected decision runs to HTML |
+| GET | /governance | Decision governance register |
+| GET | /governance/summary | Governance status counts |
+| POST | /governance | Register a saved decision |
+| POST | /governance/{governance_id}/transition | Submit, approve, reject or return a decision to draft |
+| GET | /governance/{governance_id}/events | Retrieve governance audit events |
 | POST | /scenario/compare | Compare two to five Monte Carlo scenarios |
 | POST | /datasets/upload | Validate and persist a CSV/XLSX customer dataset (disabled by default) |
 | GET | /datasets | List saved datasets |
