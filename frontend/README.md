@@ -47,3 +47,8 @@ The default UI clearly identifies itself as a preview when no backend is connect
 ## Decision archive
 
 The Decision Archive supports client-side title/ID search, run-type filters, CSV export of the filtered register, multi-select run inspection and scenario outcome comparison. It retrieves full run payloads from the FastAPI service only when selected.
+
+
+## Dataset governance reference
+
+The Python/Streamlit Data Workbench includes versioned dataset collections, immutable version history, SHA-256 content and schema fingerprints, explicit version descriptions and dataset activity events. The separate Next.js frontend's dataset views are not yet fully wired to these version-history endpoints.
