@@ -86,3 +86,12 @@ Dataset uploads are disabled unless the backend environment variable ORION_ALLOW
 - DELETE /datasets/{dataset_id} — delete the stored dataset.
 
 The predictive upload schema requires age, tenure_months, monthly_spend, support_tickets, engagement_score, discount_exposure, campaign_treatment and churn. A unique customer_id is generated when absent. Invalid or missing required values are rejected rather than imputed.
+
+
+## Decision archive search
+
+- GET /runs?limit=100&run_type=scenario — filter by exact run type.
+- GET /runs?limit=100&search=budget — case-insensitive literal search across title and run ID.
+- GET /runs/{run_id} — retrieve the full saved decision payload.
+
+The archive list is capped at 200 records per request. Search terms are truncated to 120 characters. Results are ordered newest first.
