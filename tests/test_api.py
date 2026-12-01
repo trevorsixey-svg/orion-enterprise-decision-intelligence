@@ -138,6 +138,14 @@ def test_dataset_upload_preview_model_comparison_and_delete(tmp_path, monkeypatc
     overview = client.get(f"/datasets/{dataset_id}/overview")
     assert overview.status_code == 200
     assert overview.json()["causal_ready"] is True
+    quality = overview.json()["data_quality"]
+    assert quality["rows"] == 420
+    assert quality["columns"] == len(frame.columns) + (0 if "customer_id" in frame.columns else 1)
+    assert quality["duplicate_customer_ids"] == 0
+    assert quality["missing_values_imputed"] is False
+    assert quality["outliers_removed"] is False
+    assert {item["class"] for item in quality["churn_distribution"]} == {"Retained", "Churned"}
+    assert "monthly_spend" in {item["column"] for item in quality["numeric_summary"]}
 
     comparison = client.post(f"/datasets/{dataset_id}/model-comparison")
     assert comparison.status_code == 200
