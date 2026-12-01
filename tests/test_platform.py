@@ -120,4 +120,8 @@ def test_decision_store_persists_and_retrieves_runs(tmp_path):
     run_id = store.save_run("scenario", "Test scenario", {"profit": 1234.5})
     assert store.get_run(run_id)["payload"]["profit"] == 1234.5
     assert store.list_runs(limit=5)[0]["run_id"] == run_id
+    assert store.list_runs(limit=5, run_type="scenario")[0]["run_id"] == run_id
+    assert store.list_runs(limit=5, run_type="optimisation") == []
+    assert store.list_runs(limit=5, search="TEST SCENARIO")[0]["run_id"] == run_id
+    assert store.list_runs(limit=5, search="not-present") == []
     assert store.get_run("missing") is None
