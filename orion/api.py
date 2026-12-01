@@ -5,10 +5,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
+import pandas as pd
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
-import pandas as pd
 
 from orion.bayesian import compare_conversion_rates
 from orion.causal import COVARIATES, estimate_treatment_effect
