@@ -196,8 +196,13 @@ def optimise(request: OptimisationRequest) -> dict:
 
 
 @app.get("/runs")
-def list_runs(limit: int = 50) -> list[dict]:
-    return store.list_runs(limit)
+def list_runs(
+    limit: int = 50,
+    run_type: str | None = None,
+    search: str | None = None,
+) -> list[dict]:
+    """List decision runs with optional type and literal title/ID search."""
+    return store.list_runs(limit=limit, run_type=run_type, search=search)
 
 
 @app.get("/runs/{run_id}")
