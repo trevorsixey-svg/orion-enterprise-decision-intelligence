@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import {
   Activity, ArrowUpRight, BarChart3, BrainCircuit, Calculator, ChartNoAxesCombined,
   CircleDollarSign, Database, FlaskConical, Gauge, GitBranch, LayoutDashboard, Menu,
-  RefreshCw, Search, Target, TrendingUp, Wallet, X, Zap
+  RefreshCw, Search, Target, TrendingUp, Wallet, X, Zap, ClipboardCheck, FileSpreadsheet, FileText
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer,
@@ -15,8 +15,9 @@ import DataWorkbench from "@/components/DataWorkbench";
 import ForecastingStudio from "@/components/ForecastingStudio";
 import ScenarioComparison from "@/components/ScenarioComparison";
 import OptimisationStudio from "@/components/OptimisationStudio";
+import DecisionGovernance from "@/components/DecisionGovernance";
 
-type View = "Overview" | "Predictive" | "Data Workbench" | "Causal" | "Forecasting" | "Bayesian Lab" | "Scenario Studio" | "Optimisation" | "Decision Archive";
+type View = "Overview" | "Predictive" | "Data Workbench" | "Causal" | "Forecasting" | "Bayesian Lab" | "Scenario Studio" | "Optimisation" | "Decision Archive" | "Decision Governance";
 type RecordData = Record<string, any>;
 type Mode = "checking" | "connected" | "demo";
 
@@ -29,7 +30,8 @@ const navigation = [
   { label: "Bayesian Lab" as View, icon: FlaskConical, group: "DECISION SCIENCE" },
   { label: "Scenario Studio" as View, icon: Calculator, group: "DECISION SCIENCE" },
   { label: "Optimisation" as View, icon: Target, group: "DECISION SCIENCE" },
-  { label: "Decision Archive" as View, icon: Database, group: "GOVERNANCE" }
+  { label: "Decision Archive" as View, icon: Database, group: "GOVERNANCE" },
+  { label: "Decision Governance" as View, icon: ClipboardCheck, group: "GOVERNANCE" }
 ];
 
 const previewTrend = [
@@ -65,6 +67,7 @@ export default function OrionWorkspace() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("checking");
   const [overview, setOverview] = useState<RecordData | null>(null);
+  const [segments, setSegments] = useState<RecordData | null>(null);
   const [predictive, setPredictive] = useState<RecordData | null>(null);
   const [causal, setCausal] = useState<RecordData | null>(null);
   const [forecast, setForecast] = useState<RecordData | null>(null);
@@ -77,6 +80,7 @@ export default function OrionWorkspace() {
   const [selectedRunIds, setSelectedRunIds] = useState<string[]>([]);
   const [archiveDetails, setArchiveDetails] = useState<RecordData[]>([]);
   const [archiveBusy, setArchiveBusy] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -95,6 +99,7 @@ export default function OrionWorkspace() {
       if (health.status === "ok") {
         setMode("connected");
         setOverview(await apiRequest<RecordData>("overview"));
+        void apiRequest<RecordData>("segments").then(setSegments).catch(() => undefined);
         void apiRequest<RecordData>("forecast?horizon=12").then(setForecast).catch(() => undefined);
       }
     } catch {
@@ -184,6 +189,34 @@ export default function OrionWorkspace() {
     }
   }
 
+  async function downloadArchiveReport(format: "xlsx" | "html") {
+    if (!selectedRunIds.length) return;
+    setReportBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/backend/reports/decision-archive." + format, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_ids: selectedRunIds })
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.detail || payload.error || "The report could not be generated.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = format === "xlsx" ? "orion_decision_archive.xlsx" : "orion_decision_archive.html";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setNotice("Decision archive " + format.toUpperCase() + " report generated. Raw customer records are not included.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Report generation failed.");
+    } finally { setReportBusy(false); }
+  }
+
   function downloadArchiveCsv() {
     const columns = ["run_id", "run_type", "title", "created_at"];
     const quote = (value: unknown) => {
@@ -202,7 +235,7 @@ export default function OrionWorkspace() {
   }
 
   const refresh = async () => {
-    setPredictive(null); setCausal(null); setForecast(null);
+    setPredictive(null); setCausal(null); setForecast(null); setSegments(null);
     await loadOverview(); await loadRuns();
     setNotice("Workspace refreshed."); setError("");
   };
@@ -252,11 +285,13 @@ export default function OrionWorkspace() {
           <div key={view}>
             {view === "Overview" && <>
               <Heading kicker="01 / EXECUTIVE INTELLIGENCE" title="Enterprise performance" copy="A consolidated view of customer economics, churn exposure and revenue trajectory." action={<span className="panel-badge">{mode === "connected" ? "LIVE SYNTHETIC DATA" : "ILLUSTRATIVE PREVIEW"}</span>}/>
-              <div className="metric-grid">
+              <div className="metric-grid overview-metrics">
                 <Metric label="Customer records" value={overview ? Number(overview.customer_records).toLocaleString() : "—"} note="Generated enterprise cohort" icon={Database}/>
                 <Metric label="Average monthly spend" value={overview ? money(overview.average_monthly_spend) : "—"} note="Customer-level average" icon={Wallet}/>
+                <Metric label="Average 12-month profit" value={overview ? money(overview.average_12m_profit) : "—"} note="Per-customer synthetic profit" icon={CircleDollarSign}/>
                 <Metric label="Observed churn rate" value={overview ? pct(overview.churn_rate) : "—"} note="Synthetic outcome distribution" icon={Activity} gold/>
-                <Metric label="Latest monthly revenue" value={overview ? money(overview.latest_monthly_revenue) : "—"} note="Latest generated observation" icon={CircleDollarSign}/>
+                <Metric label="Campaign assignment" value={overview ? pct(overview.campaign_treatment_rate) : "—"} note="Share assigned to treatment" icon={Target}/>
+                <Metric label="Latest monthly revenue" value={overview ? money(overview.latest_monthly_revenue) : "—"} note="Latest generated observation" icon={TrendingUp}/>
               </div>
               <div className="grid-2" style={{ marginTop: 13 }}>
                 <Panel title="Revenue trajectory" subtitle={forecast ? "Chronological holdout and forward projection · $000s" : "Illustrative visual preview · $000s"} badge={forecast ? "API DATA" : "PREVIEW"}>
@@ -273,6 +308,16 @@ export default function OrionWorkspace() {
                   <div className="signal-row"><div className="signal-icon"><Activity size={14}/></div><div><div className="signal-title">Customer retention</div><div className="signal-copy">Use predictive modelling to identify elevated churn risk and inspect holdout performance.</div></div></div>
                   <div className="signal-row"><div className="signal-icon"><GitBranch size={14}/></div><div><div className="signal-title">Campaign impact</div><div className="signal-copy">Separate observed differences from adjusted treatment-effect estimates.</div></div></div>
                   <div className="signal-row"><div className="signal-icon"><ChartNoAxesCombined size={14}/></div><div><div className="signal-title">Forward planning</div><div className="signal-copy">Stress-test revenue, margin and cost assumptions before allocating resources.</div></div></div>
+                </Panel>
+              </div>
+              <div className="grid-2" style={{ marginTop: 13 }}>
+                <Panel title="Churn by customer tenure" subtitle="Descriptive churn rates across tenure quartiles" badge={segments ? "COHORT DATA" : "API REQUIRED"}>
+                  {segments?.tenure_segments?.length ? <div className="chart-wrap short"><ResponsiveContainer width="100%" height="100%"><BarChart data={segments.tenure_segments} margin={{ left: 0, right: 8, bottom: 2 }}><CartesianGrid stroke="rgba(147,171,191,.1)" vertical={false}/><XAxis dataKey="segment" tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><YAxis tickFormatter={(value) => (value * 100).toFixed(0) + "%"} tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><Tooltip formatter={(value: number) => pct(value)} contentStyle={{ background: "#102235", border: "1px solid #29465a", borderRadius: 10, fontSize: 10 }}/><Bar dataKey="churn_rate" name="Observed churn" fill="#e7bd75" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div> : <div className="empty-state">Connect the ORION API to load tenure cohort diagnostics.</div>}
+                  <div className="panel-subtitle" style={{ marginTop: 7 }}>Quartile groups are descriptive segments; differences do not establish causal effects.</div>
+                </Panel>
+                <Panel title="Spend across customer tiers" subtitle="Average monthly spend and customer volume by spend quartile" badge={segments ? "COHORT DATA" : "API REQUIRED"}>
+                  {segments?.spend_segments?.length ? <div className="chart-wrap short"><ResponsiveContainer width="100%" height="100%"><BarChart data={segments.spend_segments} margin={{ left: 0, right: 8, bottom: 2 }}><CartesianGrid stroke="rgba(147,171,191,.1)" vertical={false}/><XAxis dataKey="segment" tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><YAxis tickFormatter={(value) => "$" + Number(value).toLocaleString()} tick={{ fill: "#8197a9", fontSize: 9 }} axisLine={false} tickLine={false}/><Tooltip formatter={(value: number) => money(value)} contentStyle={{ background: "#102235", border: "1px solid #29465a", borderRadius: 10, fontSize: 10 }}/><Bar dataKey="average_monthly_spend" name="Average monthly spend" fill="#69e1b3" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div> : <div className="empty-state">Connect the ORION API to load spend-tier diagnostics.</div>}
+                  <div className="panel-subtitle" style={{ marginTop: 7 }}>Each quartile contains a similar number of records; use the Data Workbench for detailed cohort analysis.</div>
                 </Panel>
               </div>
               <Heading kicker="WORKSPACES" title="Move from analysis to action" copy="Open a decision module to run its analytical workflow."/>
@@ -327,8 +372,10 @@ export default function OrionWorkspace() {
 
             {view === "Optimisation" && <OptimisationStudio/>}
 
+            {view === "Decision Governance" && <DecisionGovernance/>}
+
             {view === "Decision Archive" && <>
-              <Heading kicker="08 / GOVERNANCE & AUDIT" title="Decision archive" copy="Search, inspect, compare and export historical scenarios, optimisation decisions and analytical runs." action={<><button className="ghost-button" onClick={downloadArchiveCsv}><Database size={12}/>Export CSV</button><button className="ghost-button" onClick={() => { setArchiveDetails([]); void loadRuns(); }}><RefreshCw size={12}/>Refresh archive</button></>}/>
+              <Heading kicker="08 / GOVERNANCE & AUDIT" title="Decision archive" copy="Search, inspect, compare and export historical scenarios, optimisation decisions and analytical runs." action={<div className="archive-actions"><button className="ghost-button" onClick={downloadArchiveCsv}><Database size={12}/>CSV</button><button className="ghost-button" onClick={() => void downloadArchiveReport("html")} disabled={!selectedRunIds.length || reportBusy}><FileText size={12}/>HTML report</button><button className="ghost-button" onClick={() => void downloadArchiveReport("xlsx")} disabled={!selectedRunIds.length || reportBusy}><FileSpreadsheet size={12}/>{reportBusy ? "Preparing…" : "Excel report"}</button><button className="ghost-button" onClick={() => { setArchiveDetails([]); void loadRuns(); }}><RefreshCw size={12}/>Refresh</button></div>}/>
               <div className="metric-grid">
                 <Metric label="Archived decisions" value={String(runs.length)} note="Latest 200 records" icon={Database}/>
                 <Metric label="Matching records" value={String(filteredRuns.length)} note="Current filters" icon={Search}/>
