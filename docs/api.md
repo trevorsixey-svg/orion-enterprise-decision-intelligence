@@ -109,3 +109,15 @@ The archive list is capped at 200 records per request. Search terms are truncate
 - DELETE /datasets/{dataset_id} — delete a single version; the deletion event remains in the activity log.
 
 Content and schema fingerprints are SHA-256 digests. They identify exact stored content/schema representations; they are not a security control or proof of data correctness.
+
+
+## Decision governance endpoints
+
+- GET /governance — list governance records; optional status filter.
+- GET /governance/summary — counts by workflow status.
+- POST /governance — register a saved run with owner and department.
+- POST /governance/{governance_id}/transition — submit, approve, reject or return a rejected record to draft.
+- PATCH /governance/{governance_id}/assignment — update owner and department before approval.
+- GET /governance/{governance_id}/events — retrieve the governance audit history.
+
+These endpoints are not protected by authentication in the portfolio reference build. Actor names are self-reported and must not be treated as verified identities.
