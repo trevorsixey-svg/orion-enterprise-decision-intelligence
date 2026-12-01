@@ -143,6 +143,7 @@ def test_dataset_store_audits_create_version_and_delete_events(tmp_path):
     assert [event["action"] for event in events] == [
         "version_deleted",
         "version_created",
+        "dataset_created",
     ]
     assert events[0]["details"]["version_number"] == 2
 
