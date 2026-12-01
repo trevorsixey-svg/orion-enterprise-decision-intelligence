@@ -53,3 +53,79 @@ def test_executive_html_report_escapes_dataset_names_and_contains_quality_review
     assert "&lt;script&gt;" in html
     assert "Data quality diagnostics" in html
     assert "No raw customer records included" in html
+
+
+
+def _archive_records():
+    return [
+        {
+            "run_id": "run-scenario-001",
+            "run_type": "scenario",
+            "created_at": "2026-12-01T10:00:00+00:00",
+            "title": "Base scenario",
+            "payload": {
+                "assumptions": {
+                    "months": 12,
+                    "simulations": 5000,
+                    "monthly_growth_rate": 0.012,
+                    "marketing_lift": 0.003,
+                    "gross_margin": 0.34,
+                },
+                "totals": {
+                    "revenue_median": 3200000,
+                    "revenue_p10": 2900000,
+                    "revenue_p90": 3500000,
+                    "profit_median": 180000,
+                    "profit_p10": 90000,
+                    "profit_p90": 270000,
+                    "probability_positive_profit": 0.92,
+                },
+            },
+        },
+        {
+            "run_id": "run-optimise-001",
+            "run_type": "optimisation",
+            "created_at": "2026-12-01T11:00:00+00:00",
+            "title": "Budget allocation",
+            "payload": {
+                "budget": 100000,
+                "allocated": 100000,
+                "expected_contribution": 185000,
+                "expected_net_contribution": 85000,
+                "allocation": [
+                    {
+                        "channel": "=2+2",
+                        "allocation": 60000,
+                        "budget_share": 0.6,
+                        "expected_contribution": 120000,
+                    }
+                ],
+            },
+        },
+    ]
+
+
+def test_decision_archive_workbook_contains_register_and_scenario_sheets():
+    from orion.reporting import build_decision_archive_workbook
+
+    workbook_bytes = build_decision_archive_workbook(_archive_records())
+    workbook = load_workbook(BytesIO(workbook_bytes), read_only=True, data_only=False)
+    assert "Report Metadata" in workbook.sheetnames
+    assert "Decision Runs" in workbook.sheetnames
+    assert "Scenario Comparison" in workbook.sheetnames
+    assert "Optimisation Detail" in workbook.sheetnames
+    optimisation = workbook["Optimisation Detail"]
+    assert optimisation["F2"].value.startswith("'")
+
+
+def test_decision_archive_html_report_escapes_untrusted_titles_and_includes_comparisons():
+    from orion.reporting import build_decision_archive_html_report
+
+    records = _archive_records()
+    records[0]["title"] = "<script>alert('archive')</script>"
+    html = build_decision_archive_html_report(records)
+    assert "<script>alert('archive')</script>" not in html
+    assert "&lt;script&gt;" in html
+    assert "Scenario outcomes and assumptions" in html
+    assert "Optimisation allocations" in html
+    assert "No raw customer records included" in html
