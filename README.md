@@ -211,3 +211,19 @@ MIT. See LICENSE.
 ## Data quality review
 
 Uploaded customer cohorts now include structural checks, churn class balance, numeric summaries and IQR outlier flags. The platform does not silently impute missing values or remove outliers.
+
+
+
+## Dataset versioning and provenance
+
+The Data Workbench dataset library now supports logical dataset collections with immutable numbered versions.
+
+- Create a new dataset collection or append a version to an existing collection.
+- Record a version description and upload source type.
+- Retain row count, column list, UTC creation timestamp and SHA-256 content/schema fingerprints.
+- Inspect collection version history and compare row counts, schema fingerprints and content fingerprints.
+- Review dataset create, version-create and version-delete events in the activity log.
+- Migrate existing SQLite dataset rows to version 1 without discarding stored data.
+- Reject unchanged content when it is submitted as a new version of the same collection.
+
+The reference SQLite database remains local and unencrypted. Streamlit Community Cloud storage may not be durable across rebuilds unless persistent storage is configured. Do not use this local reference library for confidential or regulated customer records.
