@@ -31,6 +31,12 @@ def test_scenario_and_optimisation_api_persist_runs(tmp_path):
     assert optimisation.json()["allocated"] <= 100000 + 1e-6
     assert client.get("/runs").status_code == 200
     assert client.get(f"/runs/{scenario_body['run_id']}").status_code == 200
+    scenario_runs = client.get("/runs?run_type=scenario").json()
+    assert scenario_runs
+    assert all(item["run_type"] == "scenario" for item in scenario_runs)
+    searched_runs = client.get("/runs?search=budget allocation").json()
+    assert any("Budget allocation" in item["title"] for item in searched_runs)
+    assert client.get("/runs?run_type=not-a-run-type").json() == []
 
 
 def test_api_rejects_invalid_scenario_inputs():
