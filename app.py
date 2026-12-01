@@ -11,9 +11,9 @@ import streamlit as st
 from orion.bayesian import compare_conversion_rates
 from orion.causal import COVARIATES, estimate_treatment_effect
 from orion.data import generate_enterprise_data, generate_monthly_revenue
+from orion.datasets import read_customer_upload
 from orion.forecasting import forecast_revenue
 from orion.optimisation import optimise_budget
-from orion.datasets import read_customer_upload
 from orion.predictive import compare_churn_models, evaluate_churn_model
 from orion.scenarios import simulate_scenario
 from orion.storage import DecisionStore
