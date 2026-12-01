@@ -29,13 +29,15 @@ def test_analysis_workbook_can_include_explicitly_requested_data_and_sanitises_f
     data = generate_enterprise_data(n=400, seed=72)
     data["external_label"] = ['=HYPERLINK("https://example.invalid")'] * len(data)
     content = build_analysis_workbook(
-        dataset_name="Uploaded cohort",
+        dataset_name='=HYPERLINK("https://example.invalid")',
         dataset=data,
         quality_summary=pd.DataFrame([{"Field": "external_label"}]),
         headline_metrics={"Records": len(data)},
         include_customer_data=True,
     )
     workbook = load_workbook(BytesIO(content), read_only=True, data_only=False)
+    metadata_sheet = workbook["Report Metadata"]
+    assert metadata_sheet["B2"].value.startswith("'")
     sheet = workbook["Customer Data"]
     external_column = list(data.columns).index("external_label") + 1
     assert sheet.cell(row=2, column=external_column).value.startswith("'")
