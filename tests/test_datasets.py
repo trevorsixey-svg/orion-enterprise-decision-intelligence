@@ -193,3 +193,27 @@ def test_dataset_store_migrates_legacy_dataset_table_without_losing_rows(tmp_pat
     assert metadata["content_sha256"]
     assert metadata["schema_sha256"]
     pd.testing.assert_frame_equal(restored, frame, check_dtype=False)
+
+
+
+def test_dataset_version_numbers_are_not_reused_after_latest_version_deletion(tmp_path):
+    store = DatasetStore(tmp_path / "version-gap.sqlite")
+    frame = validate_customer_dataset(generate_enterprise_data(n=400, seed=85))
+    first = store.save_dataset("cohort.csv", frame)
+    changed = frame.copy()
+    changed["monthly_spend"] = changed["monthly_spend"] + 2
+    second = store.save_dataset(
+        "cohort.csv",
+        changed,
+        dataset_group_id=first["dataset_group_id"],
+    )
+    assert store.delete_dataset(second["dataset_id"])
+
+    third_frame = frame.copy()
+    third_frame["monthly_spend"] = third_frame["monthly_spend"] + 3
+    third = store.save_dataset(
+        "cohort.csv",
+        third_frame,
+        dataset_group_id=first["dataset_group_id"],
+    )
+    assert third["version_number"] == 3
