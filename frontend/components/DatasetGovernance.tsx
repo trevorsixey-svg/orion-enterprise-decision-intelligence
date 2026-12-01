@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowUpRight, CheckCircle2, Clock3, Fingerprint, GitBranch, History, Layers, RefreshCw } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Clock3, Fingerprint, GitBranch, History, Layers } from "lucide-react";
 
 type Version = {
   dataset_id: string;
@@ -154,9 +154,7 @@ export default function DatasetGovernance({
               <div className="panel-title">Version history</div>
               <div className="panel-subtitle">Select any retained version to inspect its data and quality profile.</div>
             </div>
-            <button className="ghost-button" onClick={() => {
-              window.dispatchEvent(new CustomEvent("orion-dataset-history-refresh"));
-            }} disabled={busy} aria-label="Refresh dataset history"><RefreshCw size={12}/></button>
+
           </div>
           {versions.length ? (
             <div className="history-table-wrap">
