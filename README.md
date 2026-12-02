@@ -6,10 +6,15 @@ ORION AI is an integrated decision-support workbench combining predictive modell
 It is designed as a reproducible engineering demonstrator: the included enterprise data are synthetic, simulation ground truth is documented, and analytical outputs are presented with uncertainty and interpretation boundaries.
 
 <p>
+  <a href="https://orion-enterprise-decision-intelligence-uvgg9dazrf2mgpfxfzdyrq.streamlit.app/"><img src="https://img.shields.io/badge/OPEN-LIVE%20STREAMLIT%20DEMO-16877F?style=for-the-badge&logo=streamlit&logoColor=white" alt="Open ORION AI Streamlit demo"></a>
   <a href="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions"><img src="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions/workflows/ci.yml/badge.svg" alt="ORION AI CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11 or newer">
   <img src="https://img.shields.io/badge/License-MIT-16877F?style=for-the-badge" alt="MIT licence">
 </p>
+
+**Live Streamlit application:** [Open ORION AI](https://orion-enterprise-decision-intelligence-uvgg9dazrf2mgpfxfzdyrq.streamlit.app/)
+
+The separate Next.js frontend is a distinct deployment target. It requires the frontend to be deployed with `ORION_API_URL` pointing to a separately hosted HTTPS FastAPI service.
 
 <p>
   <a href="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions"><img src="https://github.com/trevorsixey-svg/orion-enterprise-decision-intelligence/actions/workflows/ci.yml/badge.svg" alt="ORION AI Python CI"></a>
