@@ -386,6 +386,188 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
 
+
+/* Accessibility contrast repair: keep every label readable on the light workspace. */
+:root{
+  --gh-ink:#1f2f43;
+  --gh-muted:#53657a;
+  --gh-subtle:#5d6f83;
+}
+.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{
+  color:#26384d!important;
+}
+[data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] *,
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] *{
+  color:#53657a!important;
+  opacity:1!important;
+  filter:none!important;
+}
+[data-testid="stSidebar"]{
+  background:#ffffff!important;
+  color:#26384d!important;
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] li,
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] a,
+[data-testid="stSidebar"] [data-testid="stWidgetLabel"],
+[data-testid="stSidebar"] [data-testid="stWidgetLabel"] *,
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] label p,
+[data-testid="stSidebar"] [data-testid="stRadio"] label p,
+[data-testid="stSidebar"] [data-testid="stSlider"] label,
+[data-testid="stSidebar"] [data-testid="stNumberInput"] label,
+[data-testid="stSidebar"] [data-testid="stSelectbox"] label,
+[data-testid="stSidebar"] [data-testid="stTextInput"] label{
+  color:#33465c!important;
+  opacity:1!important;
+}
+[data-testid="stSidebar"] .product-copy strong{
+  color:#123b70!important;
+}
+[data-testid="stSidebar"] .product-copy span{
+  color:#53657a!important;
+  opacity:1!important;
+}
+[data-testid="stSidebar"] .product-index{
+  color:#2878d0!important;
+}
+[data-testid="stSidebar"] .product-mark{
+  color:#ffffff!important;
+}
+[data-testid="stSidebar"] [data-baseweb="select"]>div{
+  background:#ffffff!important;
+  border-color:#d6e1ec!important;
+  color:#26384d!important;
+}
+[data-testid="stSidebar"] [data-baseweb="select"] *{
+  color:#26384d!important;
+}
+[data-testid="stSidebar"] input,
+[data-testid="stSidebar"] textarea{
+  color:#26384d!important;
+  -webkit-text-fill-color:#26384d!important;
+}
+[data-testid="stSidebar"] input::placeholder,
+[data-testid="stSidebar"] textarea::placeholder{
+  color:#718096!important;
+  -webkit-text-fill-color:#718096!important;
+  opacity:1!important;
+}
+/* Primary actions always use white text on a saturated blue surface. */
+.stButton>button[kind="primary"],
+.stButton>button[data-testid*="primary"],
+.stFormSubmitButton>button[kind="primary"],
+.stFormSubmitButton>button[data-testid*="primary"],
+[data-testid="stBaseButton-primary"],
+button[data-testid*="BaseButton-primary"],
+[data-testid="stSidebar"] .stButton>button[kind="primary"],
+[data-testid="stSidebar"] .stButton>button[data-testid*="primary"]{
+  background:linear-gradient(110deg,#2878d0,#174f91)!important;
+  color:#ffffff!important;
+  -webkit-text-fill-color:#ffffff!important;
+  border:1px solid transparent!important;
+  font-weight:750!important;
+}
+.stButton>button[kind="primary"] *,
+.stButton>button[data-testid*="primary"] *,
+.stFormSubmitButton>button[kind="primary"] *,
+[data-testid="stBaseButton-primary"] *,
+button[data-testid*="BaseButton-primary"] *{
+  color:inherit!important;
+  -webkit-text-fill-color:inherit!important;
+}
+.stButton>button[kind="primary"]:hover,
+.stButton>button[data-testid*="primary"]:hover,
+[data-testid="stBaseButton-primary"]:hover{
+  background:linear-gradient(110deg,#1f6bbd,#123f78)!important;
+  color:#ffffff!important;
+}
+/* Secondary buttons remain pale with dark, readable labels. */
+.stButton>button:not([kind="primary"]):not([data-testid*="primary"]),
+.stDownloadButton>button,
+.stFormSubmitButton>button:not([kind="primary"]):not([data-testid*="primary"]){
+  color:#23466b!important;
+  -webkit-text-fill-color:#23466b!important;
+}
+.stButton>button:not([kind="primary"]):not([data-testid*="primary"]) *,
+.stDownloadButton>button *,
+.stFormSubmitButton>button:not([kind="primary"]):not([data-testid*="primary"]) *{
+  color:inherit!important;
+  -webkit-text-fill-color:inherit!important;
+}
+/* Form values, placeholders, dropdowns, radios and checkboxes. */
+[data-testid="stTextInput"] input,
+[data-testid="stTextArea"] textarea,
+[data-testid="stNumberInput"] input,
+[data-testid="stDateInput"] input,
+[data-testid="stTimeInput"] input,
+[data-baseweb="select"]>div{
+  color:#26384d!important;
+  -webkit-text-fill-color:#26384d!important;
+  opacity:1!important;
+}
+[data-testid="stTextInput"] input::placeholder,
+[data-testid="stTextArea"] textarea::placeholder,
+[data-testid="stNumberInput"] input::placeholder{
+  color:#718096!important;
+  -webkit-text-fill-color:#718096!important;
+  opacity:1!important;
+}
+[data-testid="stRadio"] label,
+[data-testid="stRadio"] label p,
+[data-testid="stCheckbox"] label,
+[data-testid="stCheckbox"] label p,
+[data-testid="stSelectbox"] label,
+[data-testid="stMultiSelect"] label,
+[data-testid="stSlider"] label,
+[data-testid="stNumberInput"] label,
+[data-testid="stTextInput"] label,
+[data-testid="stTextArea"] label{
+  color:#33465c!important;
+  opacity:1!important;
+}
+/* Tables and dataframe cells use dark text on light surfaces. */
+[data-testid="stDataFrame"],
+[data-testid="stTable"]{
+  color:#26384d!important;
+  --gdg-text-dark:#26384d;
+  --gdg-text-medium:#53657a;
+  --gdg-bg-cell:#ffffff;
+  --gdg-bg-header:#edf3f9;
+  --gdg-accent-color:#2878d0;
+}
+/* Alerts, expanders and code blocks have explicit foreground colours. */
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"],
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"] *{
+  color:#33465c!important;
+  opacity:1!important;
+}
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary *{
+  color:#26384d!important;
+}
+[data-testid="stCode"] pre,
+[data-testid="stCode"] code{
+  color:#e7eff8!important;
+}
+[data-testid="stMarkdownContainer"] a{
+  color:#1f65ad!important;
+  text-decoration-color:rgba(31,101,173,.45);
+}
+[data-testid="stMarkdownContainer"] a:hover{
+  color:#12477f!important;
+}
+[data-testid="stTabs"] button[role="tab"]{
+  color:#53657a!important;
+  opacity:1!important;
+}
+[data-testid="stTabs"] button[role="tab"][aria-selected="true"]{
+  color:#123b70!important;
+}
+
 </style>
     """,
     unsafe_allow_html=True,
