@@ -2,6 +2,14 @@
 
 A dedicated Next.js application for the ORION AI decision-intelligence platform. The existing Python analytics modules and FastAPI service remain the source of truth for calculations.
 
+## Deployment readiness
+
+The Next.js frontend source is ready and its GitHub type-check/production-build workflow passes. A public frontend URL has not yet been configured. To deploy, open [Vercel New Project](https://vercel.com/new), import this existing GitHub repository, set the Root Directory to `frontend`, and use the Next.js framework preset.
+
+Set the production environment variable `ORION_API_URL` to the base URL of the separately hosted HTTPS FastAPI service. The API must be deployed and its `/health` endpoint verified before the frontend can provide live data. Do not use the Streamlit application URL as the API URL.
+
+Before exposing the API publicly, add request rate limits, restrict mutation/upload endpoints for the public demo, and choose a persistence strategy. The current backend uses SQLite and does not provide authenticated user accounts; a free host's ephemeral filesystem may lose saved state after a restart.
+
 ## Local development
 
 1. Start the FastAPI service from the repository root:
