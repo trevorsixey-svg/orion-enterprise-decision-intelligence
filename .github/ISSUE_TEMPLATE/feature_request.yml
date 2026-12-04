@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a measurable improvement to the enterprise decision intelligence and causal analytics project.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or research need
+      description: What limitation does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Include observable behaviour, tests and failure cases.
+    validations:
+      required: true
+  - type: textarea
+    id: quality
+    attributes:
+      label: Engineering and domain safeguards
+      description: "How will you preserve correctness, provenance, privacy and security? Relevant scope: Predictive modelling, causal estimation, uncertainty, experiment analysis, forecasting, or constrained optimisation."
+    validations:
+      required: true
