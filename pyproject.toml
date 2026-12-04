@@ -46,3 +46,12 @@ ignore = ["E501"]
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.coverage.run]
+branch = true
+source = ["."]
+omit = ["tests/*", "*/tests/*", ".venv/*", "*/site-packages/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
