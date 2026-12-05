@@ -157,34 +157,38 @@ def test_dataset_store_migrates_legacy_dataset_table_without_losing_rows(tmp_pat
     database = tmp_path / "legacy.sqlite"
     frame = validate_customer_dataset(generate_enterprise_data(n=400, seed=84))
     compressed = gzip.compress(frame.to_csv(index=False).encode("utf-8"))
-    with sqlite3.connect(database) as connection:
-        connection.execute(
-            """
-            CREATE TABLE customer_datasets (
-                dataset_id TEXT PRIMARY KEY,
-                filename TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                row_count INTEGER NOT NULL,
-                columns_json TEXT NOT NULL,
-                csv_gzip BLOB NOT NULL
+    connection = sqlite3.connect(database)
+    try:
+        with connection:
+            connection.execute(
+                """
+                CREATE TABLE customer_datasets (
+                    dataset_id TEXT PRIMARY KEY,
+                    filename TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    row_count INTEGER NOT NULL,
+                    columns_json TEXT NOT NULL,
+                    csv_gzip BLOB NOT NULL
+                )
+                """
             )
-            """
-        )
-        connection.execute(
-            """
-            INSERT INTO customer_datasets
-                (dataset_id, filename, created_at, row_count, columns_json, csv_gzip)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                "legacy-id",
-                "legacy.csv",
-                datetime.now(UTC).isoformat(),
-                len(frame),
-                json.dumps(list(frame.columns)),
-                compressed,
-            ),
-        )
+            connection.execute(
+                """
+                INSERT INTO customer_datasets
+                    (dataset_id, filename, created_at, row_count, columns_json, csv_gzip)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "legacy-id",
+                    "legacy.csv",
+                    datetime.now(UTC).isoformat(),
+                    len(frame),
+                    json.dumps(list(frame.columns)),
+                    compressed,
+                ),
+            )
+    finally:
+        connection.close()
 
     store = DatasetStore(database)
     metadata, restored = store.get_dataset("legacy-id")
