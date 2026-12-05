@@ -272,6 +272,7 @@ def test_dataset_executive_reports_are_summary_only(tmp_path, monkeypatch):
     assert "Data Quality" in workbook.sheetnames
     assert "Model Benchmark" in workbook.sheetnames
     assert "Customer Data" not in workbook.sheetnames
+    workbook.close()
 
     html_response = client.get(
         f"/reports/datasets/{dataset_id}/executive.html"
