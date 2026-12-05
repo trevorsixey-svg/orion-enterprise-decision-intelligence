@@ -23,6 +23,7 @@ def test_analysis_workbook_contains_expected_sheets_and_omits_raw_data_by_defaul
     assert "Executive Summary" in workbook.sheetnames
     assert "Data Quality" in workbook.sheetnames
     assert "Customer Data" not in workbook.sheetnames
+    workbook.close()
 
 
 def test_analysis_workbook_can_include_explicitly_requested_data_and_sanitises_formulas():
@@ -41,6 +42,7 @@ def test_analysis_workbook_can_include_explicitly_requested_data_and_sanitises_f
     sheet = workbook["Customer Data"]
     external_column = list(data.columns).index("external_label") + 1
     assert sheet.cell(row=2, column=external_column).value.startswith("'")
+    workbook.close()
 
 
 def test_executive_html_report_escapes_dataset_names_and_contains_quality_review():
@@ -116,6 +118,7 @@ def test_decision_archive_workbook_contains_register_and_scenario_sheets():
     assert "Optimisation Detail" in workbook.sheetnames
     optimisation = workbook["Optimisation Detail"]
     assert optimisation["F2"].value.startswith("'")
+    workbook.close()
 
 
 def test_decision_archive_html_report_escapes_untrusted_titles_and_includes_comparisons():

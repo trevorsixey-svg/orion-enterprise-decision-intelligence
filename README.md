@@ -1,9 +1,6 @@
 # ORION AI
 ### Enterprise Decision Intelligence & Causal Analytics Platform
 
-> **Access note:** Anonymous requests currently redirect to Streamlit Community Cloud sign-in. To make this application publicly viewable, change its Sharing setting to **This app is public and searchable** in Streamlit Community Cloud.
-
-
 ORION AI is an integrated decision-support workbench combining predictive modelling, treatment-effect estimation, probabilistic forecasting, Bayesian experimentation, Monte Carlo scenario analysis and constrained resource allocation.
 
 It is designed as a reproducible engineering demonstrator: the included enterprise data are synthetic, simulation ground truth is documented, and analytical outputs are presented with uncertainty and interpretation boundaries.
