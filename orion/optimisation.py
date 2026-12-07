@@ -16,7 +16,7 @@ def optimise_budget(budget: float = 500_000, channels: list[dict] | None = None)
     """Maximise expected incremental contribution under budget and share constraints."""
     if budget <= 0:
         raise ValueError("Budget must be positive.")
-    options = channels or DEFAULT_CHANNELS
+    options = DEFAULT_CHANNELS if channels is None else channels
     if not options:
         raise ValueError("At least one allocation channel is required.")
 
