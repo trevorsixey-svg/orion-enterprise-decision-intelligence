@@ -280,3 +280,29 @@ def test_dataset_executive_reports_are_summary_only(tmp_path, monkeypatch):
     assert html_response.status_code == 200
     assert "Executive analytics report" in html_response.text
     assert "No raw customer records included" in html_response.text
+
+
+
+def test_api_returns_expected_validation_and_not_found_responses(tmp_path):
+    api_module.store = DecisionStore(tmp_path / "api-validation.sqlite")
+    api_module.dataset_store = DatasetStore(tmp_path / "api-validation.sqlite")
+    api_module.governance_store = __import__(
+        "orion.governance", fromlist=["GovernanceStore"]
+    ).GovernanceStore(tmp_path / "api-validation.sqlite")
+    client = TestClient(api_module.app)
+
+    assert client.get("/forecast?horizon=0").status_code == 422
+    assert client.get("/runs/unknown-run").status_code == 404
+    assert client.get("/datasets/unknown-dataset/preview").status_code == 404
+    assert client.get("/governance?status=unknown").status_code == 422
+    assert client.get("/governance/unknown-record/events").status_code == 404
+    assert client.get("/datasets/groups/unknown-group/versions").status_code == 404
+
+
+def test_dataset_upload_rejects_unsupported_file_type(monkeypatch):
+    monkeypatch.setenv("ORION_ALLOW_DATA_UPLOAD", "true")
+    response = TestClient(api_module.app).post(
+        "/datasets/upload",
+        files={"file": ("customers.txt", b"not a supported data file", "text/plain")},
+    )
+    assert response.status_code == 422
